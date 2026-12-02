@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Icon, type IconName } from './Icon'
 import type { Tone } from '../lib/format'
 
@@ -10,7 +11,8 @@ export function Sheet({ title, onClose, children, back, label, testid }: { title
     document.body.classList.add('sheet-open')
     return () => { window.removeEventListener('keydown', k); document.body.classList.remove('sheet-open') }
   }, [onClose])
-  return (
+  // 화면 맨 위(body)에 그림 — 머리줄처럼 흐림 효과가 있는 칸 안에 갇히지 않게
+  return createPortal(
     <div className="sheet-wrap" data-testid={testid}>
       <button className="sheet-dim" aria-label="닫기" onClick={onClose} />
       <section className="sheet" role="dialog" aria-modal="true" aria-label={label ?? (typeof title === 'string' ? title : undefined)}>
@@ -24,7 +26,8 @@ export function Sheet({ title, onClose, children, back, label, testid }: { title
         )}
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   )
 }
 

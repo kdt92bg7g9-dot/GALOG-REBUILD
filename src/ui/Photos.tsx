@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { photoUrls } from '../lib/photos'
 import { Icon } from './Icon'
 
@@ -53,11 +54,12 @@ export function PhotoGrid({ paths, size = 'md' }: { paths: string[]; size?: 'sm'
           </button>
         ))}
       </div>
-      {big && (
+      {big && createPortal(
         <div className="lightbox" role="dialog" aria-label="사진" onClick={() => setBig(null)}>
           <img src={big} alt="" />
           <button className="round lb-x" aria-label="닫기" onClick={() => setBig(null)}><Icon name="close" size={16} stroke={2.4} /></button>
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   )
