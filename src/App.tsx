@@ -1,14 +1,21 @@
+import { useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
+import { supabase } from './lib/supabase'
+import Login from './Login'
+import Home from './Home'
+
 export default function App() {
-  return (
-    <main className="wrap">
-      <section className="card" aria-labelledby="title">
-        <span className="logo" aria-hidden="true">
-          家<span className="bar">|</span>LOG
-        </span>
-        <h1 id="title">새 가록을 준비하고 있습니다</h1>
-        <p>가족의 하루를 하나로 모으는 새 가록이 곧 열립니다.</p>
-        <span className="badge">시험 운영 준비 중</span>
-      </section>
-    </main>
-  )
+  const [session, setSession] = useState<Session | null | undefined>(undefined)
+
+  useEffect(() => {
+    let alive = true
+    supabase.auth.getSession().then(({ data }) => { if (alive) setSession(data.session) })
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    return () => { alive = false; sub.subscription.unsubscribe() }
+  }, [])
+
+  if (session === undefined) {
+    return <main className="center"><div className="sk-list" aria-busy="true" aria-label="불러오는 중"><div className="sk" /><div className="sk" /></div></main>
+  }
+  return session ? <Home key={session.user.id} session={session} /> : <Login />
 }

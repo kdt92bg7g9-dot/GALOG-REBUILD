@@ -1,0 +1,45 @@
+# 새 가록 화면 자동 시험 — 임시 계정으로 실제 브라우저 로그인 · 화면 확인 · 정리
+# 손으로만 실행. base_url 을 비우면 이 커밋을 빌드해서 시험, 주소를 넣으면 배포된 사이트를 시험.
+name: 화면 시험
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: '비우면 이 커밋 빌드로 시험 / 배포 주소를 넣으면 실제 사이트로 시험'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 화면 빌드
+        if: ${{ inputs.base_url == '' }}
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: 빌드한 화면 띄우기
+        if: ${{ inputs.base_url == '' }}
+        run: |
+          nohup npx vite preview --port 4173 --strictPort > /tmp/preview.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:4173 >/dev/null && break; sleep 1; done
+      - name: 시험 도구 준비
+        working-directory: scripts/e2e
+        run: npm ci --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: 시험
+        working-directory: scripts/e2e
+        env:
+          NEW_DB_PASSWORD: ${{ secrets.NEW_DB_PASSWORD }}
+          BASE_URL: ${{ inputs.base_url != '' && inputs.base_url || 'http://localhost:4173' }}
+        run: node run.mjs
