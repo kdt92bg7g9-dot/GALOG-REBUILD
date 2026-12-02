@@ -4,7 +4,8 @@ import { supabase } from './supabase'
 export type Photo = { id: string; family_id: string; path: string; record_id: string | null; post_id: string | null; subject_id: string | null; width: number | null; height: number | null; visibility: string; created_by: string; created_at: string }
 
 async function shrink(file: File): Promise<{ blob: Blob; w: number; h: number }> {
-  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  let bmp: ImageBitmap
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }) } catch { throw new Error('photo_decode') }
   const max = 1600
   const k = Math.min(1, max / Math.max(bmp.width, bmp.height))
   const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k)

@@ -32,8 +32,8 @@ const pass = crypto.randomBytes(18).toString('base64url')
 const FAM = '시험 가족 ' + uid.slice(0, 4)
 const PET = '시험강아지'
 const uid2 = crypto.randomUUID()
-// 작은 진짜 그림 파일(PNG 2×2) — 사진 올리기 시험용
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMAAAAgZAQGpJ8Y0AAAAAElFTkSuQmCC', 'base64')
+// 작은 진짜 그림 파일(PNG 64×48) — 사진 올리기 시험용
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAWElEQVR4Xu3RAQkAIQAEQbU/fA0jGE8+xSLMJLhj53f2eNl6efzPgZoCNQVqCtQUqClQU6CmQE2BmgI1BWoK1BSoKVBToKZATYGaAjUFagrUFKgpUFOgdgHmfQJPtLMoNwAAAABJRU5ErkJggg==', 'base64')
 
 async function seed(db) {
   await db.query('begin')
