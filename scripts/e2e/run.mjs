@@ -100,9 +100,9 @@ async function login(page, P, wrong) {
   ok(P('로그인 성공 · 내 가족 공간만 보임'), (await page.getByTestId('family-name').textContent())?.includes(FAM))
 }
 
+// 알림 글: 앞 알림이 아직 떠 있을 수 있어, 기대한 글이 나올 때까지 기다림
 async function toast(page, text) {
-  await page.getByTestId('toast').waitFor({ timeout: 15000 })
-  return (await page.getByTestId('toast').textContent())?.includes(text)
+  return page.waitForFunction(t => document.querySelector('[data-testid=toast]')?.textContent?.includes(t), text, { timeout: 15000 }).then(() => true).catch(() => false)
 }
 
 async function flows(page, P) {
@@ -158,8 +158,7 @@ async function flows(page, P) {
   await page.waitForFunction(() => document.querySelector('[data-testid=sum-out]')?.textContent === '17,000원', null, { timeout: 15000 }).catch(() => {})
   ok(P('가계부: 이달 지출 17,000원(12,000 + 5,000)'), (await page.getByTestId('sum-out').textContent()) === '17,000원')
   await page.getByTestId('gift-tab').click()
-  await page.getByTestId('money-row').first().waitFor({ timeout: 15000 })
-  ok(P('주고받은 돈: 결혼 100,000원'), (await page.getByTestId('money-list').textContent())?.includes('100,000원'))
+  ok(P('주고받은 돈: 결혼 100,000원'), await page.waitForFunction(() => { const t = document.querySelector('[data-testid=money-list]')?.textContent ?? ''; return t.includes('100,000원') && t.includes('결혼') }, null, { timeout: 15000 }).then(() => true).catch(() => false))
 
   // ＋ → 일정(+ 붙는 할 일)
   await page.getByTestId('plus').click()
