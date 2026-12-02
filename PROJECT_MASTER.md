@@ -236,6 +236,8 @@ GALOG-REBUILD/
 
 - 2026-12-02 · STEP 4 디자인 시안 v0.1 — 디자인 시스템 1장 + 휴대폰 화면 6장(홈 · 일상 · 가족 · 추억 · MY · ＋ 통합 등록) + 하단 메뉴. https://claude.ai/artifact/SjCtwNTab15gPNtMcLjiVM (사용자 확인 대기)
 
+- 2026-12-02 · 시안 v0.2 — Nicelydone 참고 반영(등록 종류 한 줄 설명 · 홈 공간 바꾸기 창 · 불러오는 중 모양). Mobbin은 유료라 미사용.
+
 ## H. 다음 작업 목록
 
 | 구분 | 작업 | 관련 ID |
