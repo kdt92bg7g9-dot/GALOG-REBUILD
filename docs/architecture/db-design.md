@@ -33,7 +33,7 @@
 | | task_assignments · rotations | task_id, user_id / 요일별 담당 | |
 | | reminders | id, target(task · event · anniversary · routine), target_id, fire_at, step, sent_at, canceled_at | 다시 알림 1 · 2 · 3 |
 | 가계부 | money_categories | id, family_id, name, color, kind(expense · income), sort | 직접 만들기 |
-| | money_entries | id, family_id, kind, amount, category_id, memo, at, subject_id(선택), visibility | |
+| | money_entries | id, family_id, kind(expense · income · gift_out · gift_in), amount, category_id, memo, at, subject_id(선택), counterpart(경조사 상대), occasion(결혼 · 장례 · 돌 · 생일 · 기타), event_id(선택), visibility | 경조사 = 「주고받은 돈」 |
 | 사진 · 추억 | files | id, family_id, path, mime, size, created_by | 비공개 저장소 |
 | | photos · albums · album_photos | | |
 | | anniversaries | id, family_id, title, date, repeat_yearly, pre_notify(int[]) | |
@@ -48,6 +48,7 @@
 
 ## 3. 운영 가록 조사 결과 (시험 계정만)
 
+- 반려동물 13마리 = 실제로는 이름 기준 6마리. 함께 돌보는 반려동물을 보호자마다 따로 가지고 있던 구조라 같은 아이가 여러 계정에 겹쳐 있고(3마리), 꺼 둔 아이가 2마리입니다. 옮길 때 하나로 합칩니다.
 - 시험 계정: **관리자가 체크한 8명 + 최고관리자 1명 = 9개 계정** (ds_early_testers + user_roles super_admin, 겹침 0)
 - 이 9개 계정의 기록이 실제로 있는 곳:
 
@@ -64,7 +65,7 @@
 | ds_fam_rooms · ds_fam_members · ds_fam_posts · ds_fam_comments | 가족 공간 · 소식 | 3 · 5 · (조회 필요) | ✅ families · family_members · posts · comments |
 | ds_baby_state | 육아 기록(JSON) | 1계정 | ✅ care_subjects(child) · records — 건강 · 아이 기록 |
 | ds_me_avatar | 내 프로필 사진 | 2 | ✅ profiles.avatar |
-| envelope_entries | 경조사(주고받은 돈) | 141 (2계정) | 🔍 새 가록에 경조사 기능 없음 — 가계부로 넣을지 결정 필요 |
+| envelope_entries | 경조사(주고받은 돈) | 141 (2계정) | ✅(추천안, 승인 대기) money_entries kind=gift_out · gift_in + 상대 이름 · 행사 종류 |
 | biz_* · ds_credit_ledger · ds_titles_owned · ds_ws_* · wk_* · community_* · ds_chal · ds_diary · ds_fax | 사업 · 크레딧 · 칭호 · 공방 · 운동 · 커뮤니티 · 메모지 · 분석 보고서 | 다수 | ❌ 닫힌 · 종료 기능 |
 | datasmith_notifications · prefs · 로그인 기기 · 접속 집계 등 | 알림 · 기록 외 운영 정보 | 다수 | ❌ 새로 쌓음 |
 
@@ -90,6 +91,6 @@
 | --- | --- | --- |
 | M1 | 서버 위치가 유럽(아일랜드) → 서울로 바뀜 | 처리방침의 보관 위치 · 국외 이전 항목 갱신, 테스터 안내 필요 (법률 검토) |
 | M2 | 건강 · 아이 기록 옮기기 | 민감정보 — 테스터에게 「새 가록으로 옮깁니다」 안내 + 동의 화면을 새 가록 첫 로그인에 둘 것을 추천 |
-| M3 | 경조사 기록 141건 | 새 가록에 자리가 없음 — 가계부로 넣을지, 옮기지 않을지 |
-| M4 | 새 서버 · 새 주소 | 아직 없음 — Supabase 서울 프로젝트 생성(무료 2개 제한: 운영 1 + 신규 1) · Cloudflare Pages 연결은 대표님 계정에서 승인 필요 |
+| M3 | 경조사 기록 141건 | 추천: 가계부 안 「주고받은 돈」으로(예전 가록과 같은 방식) — 대표 승인 대기 |
+| M4 | 새 서버 · 새 주소 | 서버: 2026-12-02 대표 승인으로 생성 — galog-rebuild (legyxvczhuririydekhn, 서울 ap-northeast-2, 무료). 주소: Cloudflare Pages 연결 대기 |
 | M5 | Google · Apple 로그인 | 새 서버에 같은 로그인 설정을 해야 테스터가 그대로 로그인 |

@@ -251,6 +251,8 @@ GALOG-REBUILD/
 
 - 2026-12-02 · STEP 5 DB 설계 v0.1 (docs/architecture/db-design.md) + 시험 계정 옮기기 · 보내기 설계. 운영 DB는 읽기 전용 조회만(시험 계정 9개, 옮길 기록 위치 · 건수 확인). 실행 전 확인 M1~M5.
 
+- 2026-12-02 · 새 Supabase 프로젝트 생성(대표 승인): galog-rebuild · ref legyxvczhuririydekhn · 서울(ap-northeast-2) · 무료. 아직 빈 서버(표 없음).
+
 ## H. 다음 작업 목록
 
 | 구분 | 작업 | 관련 ID |
