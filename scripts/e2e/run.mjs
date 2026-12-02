@@ -6,6 +6,7 @@
 import pg from 'pg'
 import crypto from 'node:crypto'
 import { chromium } from 'playwright'
+import { createClient } from '@supabase/supabase-js'
 
 const BASE = process.env.BASE_URL || 'http://localhost:4173'
 const REF = 'legyxvczhuririydekhn'
@@ -30,6 +31,9 @@ const email = `e2e-${uid.slice(0, 8)}@example.invalid`
 const pass = crypto.randomBytes(18).toString('base64url')
 const FAM = '시험 가족 ' + uid.slice(0, 4)
 const PET = '시험강아지'
+const uid2 = crypto.randomUUID()
+// 작은 진짜 그림 파일(PNG 2×2) — 사진 올리기 시험용
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMAAAAgZAQGpJ8Y0AAAAAElFTkSuQmCC', 'base64')
 
 async function seed(db) {
   await db.query('begin')
@@ -54,12 +58,35 @@ async function seed(db) {
   await db.query(`insert into public.events (family_id, title, starts_at, visibility, created_by) values ($1, '시험 병원', now() + interval '1 day', 'private', $2)`, [fid, uid])
   await db.query(`insert into public.tasks (family_id, title, visibility, created_by) values ($1, '시험 할 일', 'private', $2)`, [fid, uid])
   await db.query(`insert into public.tasks (family_id, title, visibility, created_by, done_at, done_by) values ($1, '끝낸 할 일', 'private', $2, now(), $2)`, [fid, uid])
+  await db.query(`insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+      confirmation_token, recovery_token, email_change_token_new, email_change, email_change_token_current, reauthentication_token)
+    values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2, null, now(), '{"provider":"email","providers":["email"]}', '{"name":"시험짝"}', now(), now(), '', '', '', '', '', '')`, [uid2, `e2e-${uid2.slice(0, 8)}@example.invalid`])
+  await db.query(`insert into public.family_members (family_id, user_id, role) values ($1, $2, 'member')`, [fid, uid2])
+  await db.query(`insert into public.posts (family_id, body, created_by) values ($1, '짝이 올린 시험 소식', $2)`, [fid, uid2])
   await db.query('commit')
   return fid
 }
 
+async function cleanupFiles() {
+  try {
+    const sb = createClient('https://legyxvczhuririydekhn.supabase.co', 'sb_publishable_3fRrdw9xz8yfiEjtkbEhTA_3dxFjk4Y', { auth: { persistSession: false } })
+    const { error } = await sb.auth.signInWithPassword({ email, password: pass })
+    if (error) { console.log('사진 파일 정리: 로그인 실패'); return }
+    const fams = (await sb.from('families').select('id')).data ?? []
+    let n = 0
+    for (const f of fams) {
+      const { data } = await sb.storage.from('photos').list(f.id, { limit: 100 })
+      const paths = (data ?? []).map(x => `${f.id}/${x.name}`)
+      if (paths.length) { const r = await sb.storage.from('photos').remove(paths); n += r.data?.length ?? 0 }
+    }
+    console.log(`사진 파일 정리 — ${n}개 지움`)
+    await sb.auth.signOut()
+  } catch (e) { console.log('사진 파일 정리 실패:', safeErr(e)) }
+}
+
 async function cleanup(db) {
   try { await db.query('rollback') } catch {}
+  await cleanupFiles()
   try {
     await db.query('begin')
     const fams = (await db.query('select id from public.families where created_by = $1', [uid])).rows.map(r => r.id)
@@ -67,9 +94,9 @@ async function cleanup(db) {
       await db.query(`delete from public.${t} where family_id = any($1)`, [fams])
     }
     await db.query('delete from public.families where id = any($1)', [fams])
-    await db.query('delete from auth.users where id = $1', [uid])
+    await db.query('delete from auth.users where id = any($1)', [[uid, uid2]])
     await db.query('commit')
-    const left = (await db.query('select count(*)::int n from auth.users where id = $1', [uid])).rows[0].n
+    const left = (await db.query('select count(*)::int n from auth.users where id = any($1)', [[uid, uid2]])).rows[0].n
     console.log(left === 0 ? '정리 완료 — 임시 계정 · 기록 모두 지움' : '정리 실패 — 임시 계정이 남음')
   } catch (e) { try { await db.query('rollback') } catch {} ; console.log('정리 실패:', safeErr(e)) }
 }
@@ -78,7 +105,7 @@ async function noHScroll(page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 }
 
-const SCREENS = [['홈', '#/home'], ['일상 · 기록', '#/daily/log'], ['일상 · 일정', '#/daily/plan'], ['일상 · 가계부', '#/daily/money'], ['가족', '#/family'], ['추억', '#/memory/past'], ['성장', '#/memory/grow'], ['MY', '#/my']]
+const SCREENS = [['홈', '#/home'], ['일상 · 기록', '#/daily/log'], ['일상 · 일정', '#/daily/plan'], ['일상 · 가계부', '#/daily/money'], ['가족', '#/family'], ['추억 · 그날', '#/memory/past'], ['추억 · 사진', '#/memory/photos'], ['추억 · 기념일', '#/memory/anniv'], ['성장', '#/memory/grow'], ['MY', '#/my']]
 
 async function login(page, P, wrong) {
   await page.goto(BASE, { waitUntil: 'networkidle' })
@@ -203,6 +230,89 @@ async function flows(page, P) {
   ok(P('초대 링크 생성'), /\?invite=[0-9a-f]{48}/.test((await page.getByTestId('invite-link').textContent()) ?? ''))
   await page.getByTestId('sheet-close').click()
 
+  // 알림 종: 짝이 올린 소식 알림 1 → 열면 읽음
+  await page.goto(BASE + '/#/home'); await page.getByTestId('bell').waitFor()
+  await page.waitForFunction(() => !!document.querySelector('[data-testid=bell-count]'), null, { timeout: 15000 }).catch(() => {})
+  ok(P('알림 종: 읽지 않은 알림 1'), (await page.getByTestId('bell-count').textContent().catch(() => '')) === '1')
+  await page.getByTestId('bell').click(); await page.getByTestId('inbox').waitFor()
+  ok(P('알림 목록: 「새 소식을 올렸습니다」'), (await page.getByTestId('inbox').textContent())?.includes('새 소식을 올렸습니다'))
+  await page.getByTestId('sheet-close').click()
+  await page.waitForFunction(() => !document.querySelector('[data-testid=bell-count]'), null, { timeout: 15000 }).catch(() => {})
+  ok(P('알림을 열면 읽음 처리'), (await page.getByTestId('bell-count').count()) === 0)
+
+  // 정기 할 일(매일) → 홈 초록 카드 → 오늘 체크 저장
+  await page.getByTestId('plus').click(); await page.getByTestId('add-todo').click()
+  await page.getByTestId('todo-title').fill('시험 매일 할 일')
+  await page.getByTestId('todo-rep').getByRole('radio', { name: '매일' }).click()
+  await page.getByTestId('save').click()
+  ok(P('정기 할 일 저장'), await toast(page, '저장했습니다'))
+  const rtodo = page.getByTestId('todo').filter({ hasText: '시험 매일 할 일' })
+  await rtodo.waitFor({ timeout: 15000 })
+  ok(P('홈: 정기 할 일 「정기」 표시'), (await rtodo.textContent())?.includes('정기'))
+  const dsave = page.waitForResponse(r => r.url().includes('/rpc/set_task_day_done'), { timeout: 15000 })
+  await rtodo.click()
+  ok(P('정기 할 일 오늘 체크 저장'), (await dsave).ok())
+  await page.goto(BASE + '/#/daily/plan'); await page.getByTestId('repeat-tasks').waitFor({ timeout: 15000 })
+  ok(P('일상: 정기 할 일 오늘 1/1'), (await page.getByTestId('repeat-tasks').textContent())?.includes('오늘 1/1'))
+
+  // 가족 소식 + 사진 올리기 → 가족 화면 · 사진 열림 → 댓글
+  await page.getByTestId('plus').click(); await page.getByTestId('add-post').click()
+  await page.getByTestId('post-body').fill('시험 소식입니다')
+  await page.getByTestId('photo-input').setInputFiles({ name: 'test.png', mimeType: 'image/png', buffer: PNG })
+  await page.getByTestId('save').click()
+  ok(P('소식 + 사진 올리기'), await toast(page, '소식을 올렸습니다'))
+  await page.goto(BASE + '/#/family'); await page.getByTestId('post').first().waitFor({ timeout: 15000 })
+  const mypost = page.getByTestId('post').filter({ hasText: '시험 소식입니다' })
+  ok(P('가족: 내 소식 보임'), (await mypost.count()) === 1)
+  ok(P('가족: 짝의 소식도 보임'), (await page.getByTestId('post').filter({ hasText: '짝이 올린 시험 소식' }).count()) === 1)
+  ok(P('사진이 실제로 열림(비공개 주소)'), await page.waitForFunction(() => { const i = document.querySelector('[data-testid=post] [data-testid=photo-grid] img'); return !!i && i.complete && i.naturalWidth > 0 }, null, { timeout: 20000 }).then(() => true).catch(() => false))
+  await mypost.click(); await page.getByTestId('post-sheet').waitFor()
+  await page.getByTestId('comment-input').fill('시험 댓글')
+  await page.getByTestId('comment-send').click()
+  await page.getByTestId('comment').first().waitFor({ timeout: 15000 })
+  ok(P('댓글 남기기'), (await page.getByTestId('comment').filter({ hasText: '시험 댓글' }).count()) === 1)
+  await page.getByTestId('sheet-close').click()
+
+  // 추억: 사진 모아 보기 · 기념일
+  await page.goto(BASE + '/#/memory/photos'); await page.getByTestId('album').waitFor({ timeout: 15000 })
+  ok(P('추억: 사진 앨범에 1장 이상'), (await page.locator('[data-testid=album] .pcell').count()) >= 1)
+  await page.goto(BASE + '/#/memory/anniv'); await page.getByTestId('anniv-add').click()
+  await page.getByTestId('anniv-title').fill('시험 기념일')
+  await page.getByTestId('anniv-day').fill('2020-01-15')
+  await page.getByTestId('save').click()
+  ok(P('기념일 저장'), await toast(page, '저장했습니다'))
+  await page.getByTestId('anniv-row').first().waitFor({ timeout: 15000 })
+  ok(P('기념일: D-day · 주년 보임'), /D-\d+|오늘/.test((await page.getByTestId('anniv-row').first().textContent()) ?? '') && ((await page.getByTestId('anniv-row').first().textContent()) ?? '').includes('주년'))
+
+  // 산책 타이머: 시작 → 아래 띠 → 끝내기 → 시간이 채워진 기록 창 → 저장
+  await page.goto(BASE + '/#/home'); await page.getByTestId('plus').click(); await page.getByTestId('add-care').click()
+  await page.getByTestId('care-form').getByRole('radio', { name: PET }).click()
+  await page.getByTestId('care-kind').getByRole('radio', { name: '산책' }).click()
+  await page.getByTestId('walk-start').click()
+  await page.getByTestId('walkbar').waitFor({ timeout: 15000 })
+  ok(P('산책 타이머: 「산책 중」 띠'), (await page.getByTestId('walkbar').textContent())?.includes('산책 중'))
+  await page.reload({ waitUntil: 'networkidle' })
+  ok(P('산책 타이머: 새로 고침해도 이어짐'), await page.getByTestId('walkbar').isVisible({ timeout: 15000 }).catch(() => false))
+  await page.getByTestId('walk-end').click()
+  await page.getByTestId('care-num').waitFor()
+  ok(P('끝내기 → 산책 시간이 채워짐(1분 이상)'), Number(await page.getByTestId('care-num').inputValue()) >= 1)
+  await page.getByTestId('save').click()
+  ok(P('타이머 산책 저장'), await toast(page, '저장했습니다'))
+
+  // 휴지통: 아까 지운 기록 되살리기
+  await page.goto(BASE + '/#/my'); await page.getByTestId('trash-open').click()
+  await page.getByTestId('trash-row').first().waitFor({ timeout: 15000 })
+  ok(P('휴지통: 지운 기록 보임'), (await page.getByTestId('trash-row').count()) >= 1)
+  await page.getByTestId('restore').first().click()
+  ok(P('휴지통: 되살리기'), await toast(page, '되살렸습니다'))
+  await page.getByTestId('sheet-close').click()
+
+  // 내 기록 내려받기
+  const dl = page.waitForEvent('download', { timeout: 15000 })
+  await page.getByTestId('export').click()
+  const file = await dl
+  ok(P('내 기록 내려받기(JSON 파일)'), file.suggestedFilename().startsWith('galog-my-records-') && file.suggestedFilename().endsWith('.json'))
+
   // MY: 이름 바꾸기
   await page.goto(BASE + '/#/my'); await page.getByTestId('name-edit').click()
   await page.getByTestId('name-input').fill('시험이름')
@@ -217,7 +327,7 @@ async function main() {
     await seed(db)
     browser = await chromium.launch()
     for (const vp of [{ width: 402, height: 874, name: '402px(휴대폰)', full: true }, { width: 320, height: 640, name: '320px(작은 휴대폰)' }, { width: 1280, height: 800, name: '1280px(PC)' }]) {
-      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })
+      const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul', acceptDownloads: true })
       const page = await ctx.newPage()
       const errors = []
       page.on('pageerror', e => errors.push(String(e.message).slice(0, 120)))

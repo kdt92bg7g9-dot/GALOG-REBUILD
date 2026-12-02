@@ -10,9 +10,9 @@ export type Rec = { id: string; family_id: string; subject_id: string | null; ki
 export type Money = { id: string; kind: string; amount: number; memo: string | null; at: string; counterpart: string | null; occasion: string | null; category_id: string | null; visibility: string; created_by: string }
 export type Cat = { id: string; name: string; kind: string; color: string | null }
 export type Ev = { id: string; title: string; memo: string | null; starts_at: string; ends_at: string | null; all_day: boolean; subject_id: string | null; visibility: string; created_by: string }
-export type Task = { id: string; title: string; memo: string | null; due_at: string | null; done_at: string | null; done_by: string | null; event_id: string | null; anchor: string | null; offset_minutes: number | null; visibility: string; created_by: string; assignees?: string[] }
+export type Task = { id: string; kind?: string; repeat_rule?: string | null; title: string; memo: string | null; due_at: string | null; done_at: string | null; done_by: string | null; event_id: string | null; anchor: string | null; offset_minutes: number | null; visibility: string; created_by: string; assignees?: string[] }
 
-export type AddPreset = { tab?: 'care' | 'plan' | 'todo' | 'money'; subjectId?: string; kind?: string }
+export type AddPreset = { tab?: 'care' | 'plan' | 'todo' | 'money' | 'post' | 'anniv'; subjectId?: string; kind?: string; num?: string; at?: string }
 
 export type Ctx = {
   uid: string
@@ -30,6 +30,7 @@ export type Ctx = {
   openAdd: (p?: AddPreset) => void
   openRecord: (r: Rec) => void
   go: (path: string) => void
+  startWalk: (subjectId: string) => void
 }
 export const FamCtx = createContext<Ctx | null>(null)
 export function useFam(): Ctx {
@@ -134,4 +135,67 @@ export function errText(e: unknown): string {
   if (m.includes('duplicate')) return '이미 있는 이름입니다.'
   if (m.includes('fetch') || m.includes('network')) return '연결이 끊겼습니다. 다시 시도하시길 바랍니다.'
   return '저장하지 못했습니다. 다시 시도하시길 바랍니다.'
+}
+
+/* ── 정기 할 일 ──────────────────────────────── */
+export type Repeat = 'daily' | string // 'daily' | 'weekly:1,3,5' (1=월)
+export function repeatsOn(rule: string | null, dayKeyStr: string, weekday0: number): boolean {
+  if (!rule) return false
+  if (rule === 'daily') return true
+  const m = /^weekly:([1-7,]+)$/.exec(rule)
+  return !!m && m[1].split(',').map(Number).includes(weekday0 + 1) && !!dayKeyStr
+}
+export function repeatLabel(rule: string | null): string {
+  if (!rule) return ''
+  if (rule === 'daily') return '매일'
+  const m = /^weekly:([1-7,]+)$/.exec(rule)
+  return m ? '매주 ' + m[1].split(',').map(n => '월화수목금토일'[Number(n) - 1]).join('·') : ''
+}
+export async function addRepeatTask(fid: string, v: { title: string; repeat_rule: string; visibility: string }, assignees: string[] = []) {
+  const t = must(await supabase.from('tasks').insert({ family_id: fid, kind: 'repeat', ...v, client_req_id: req() }).select('*').single()) as Task
+  if (assignees.length) must(await supabase.from('task_assignments').insert(assignees.map(u => ({ task_id: t.id, family_id: fid, user_id: u }))).select('task_id'))
+  return t
+}
+export async function setTaskDayDone(id: string, day: string, done: boolean) {
+  const { error } = await supabase.rpc('set_task_day_done', { p_task: id, p_day: day, p_done: done })
+  if (error) throw new Error(error.message)
+}
+
+/* ── 가족 소식 · 댓글 ────────────────────────── */
+export type Post = { id: string; family_id: string; body: string; visibility: string; created_by: string; created_at: string; deleted_at?: string | null }
+export type Comment = { id: string; post_id: string; body: string; created_by: string; created_at: string }
+export async function addPost(fid: string, body: string, visibility: string) {
+  return must(await supabase.from('posts').insert({ family_id: fid, body, visibility, client_req_id: req() }).select('*').single()) as Post
+}
+export async function trashPost(id: string) {
+  must(await supabase.from('posts').update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id').single())
+}
+export async function addComment(fid: string, postId: string, body: string) {
+  return must(await supabase.from('comments').insert({ family_id: fid, post_id: postId, body, client_req_id: req() }).select('*').single()) as Comment
+}
+export async function trashComment(id: string) {
+  must(await supabase.from('comments').update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id').single())
+}
+
+/* ── 기념일 ──────────────────────────────────── */
+export type Anniv = { id: string; title: string; day: string; yearly: boolean; subject_id: string | null; visibility: string; created_by: string }
+export async function addAnniv(fid: string, v: { title: string; day: string; yearly: boolean; subject_id: string | null; visibility: string }) {
+  return must(await supabase.from('anniversaries').insert({ family_id: fid, ...v, client_req_id: req() }).select('*').single()) as Anniv
+}
+export async function trashAnniv(id: string) {
+  must(await supabase.from('anniversaries').update({ deleted_at: new Date().toISOString() }).eq('id', id).select('id').single())
+}
+
+/* ── 앱 안 알림 ──────────────────────────────── */
+export type Notif = { id: string; family_id: string; actor_id: string | null; kind: string; ref_id: string; created_at: string; read_at: string | null }
+export async function markAllRead(ids: string[]) {
+  if (!ids.length) return
+  await supabase.from('notifications').update({ read_at: new Date().toISOString() }).in('id', ids)
+}
+
+/* ── 휴지통 ──────────────────────────────────── */
+export const TRASH_TABLES = ['records', 'money_entries', 'events', 'tasks', 'posts', 'anniversaries'] as const
+export type TrashTable = typeof TRASH_TABLES[number]
+export async function restoreRow(table: TrashTable, id: string) {
+  must(await supabase.from(table).update({ deleted_at: null }).eq('id', id).select('id').single())
 }

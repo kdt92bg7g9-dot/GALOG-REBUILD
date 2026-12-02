@@ -3,5 +3,9 @@
   "private": true,
   "type": "module",
   "description": "새 가록 화면 자동 시험 — 임시 시험 계정을 만들고, 실제 브라우저로 로그인 · 화면 확인 후 지움. GitHub Actions 에서만 실행.",
-  "dependencies": { "pg": "^8.13.0", "playwright": "^1.57.0" }
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "pg": "^8.13.0",
+    "playwright": "^1.57.0"
+  }
 }

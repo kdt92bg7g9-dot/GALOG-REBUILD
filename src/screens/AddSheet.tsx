@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Sheet, Chips, VisPick, IconTile } from '../ui/kit'
-import { Icon } from '../ui/Icon'
+import { Icon, type IconName } from '../ui/Icon'
+import { PhotoPicker } from '../ui/Photos'
+import { uploadPhoto } from '../lib/photos'
 import { KINDS, KINDS_FOR, kindLabel, toneOf, todayKey, addDays, weekdayOf, fromLocalInput, toLocalInput, OCCASION, won, dayStart } from '../lib/format'
-import { useFam, addRecord, addEvent, addTask, addMoney, addCategory, errText, canWrite, type AddPreset, type Cat } from '../lib/data'
+import { useFam, addRecord, addEvent, addTask, addMoney, addCategory, addRepeatTask, addPost, addAnniv, errText, canWrite, type AddPreset, type Cat } from '../lib/data'
 import { supabase } from '../lib/supabase'
 
-type Tab = 'care' | 'plan' | 'todo' | 'money'
-const KINDS_MENU: { v: Tab; label: string; icon: 'heart' | 'calendar' | 'todo' | 'money'; bg: string; fg: string; desc: string }[] = [
+type Tab = 'care' | 'plan' | 'todo' | 'money' | 'post' | 'anniv'
+const KINDS_MENU: { v: Tab; label: string; icon: IconName; bg: string; fg: string; desc: string }[] = [
   { v: 'care', label: '돌봄 기록', icon: 'heart', bg: '#E6F0EC', fg: '#2F6F5E', desc: '산책 · 식사 · 투약 · 몸무게' },
   { v: 'plan', label: '일정', icon: 'calendar', bg: '#E3ECF5', fg: '#2A4A6E', desc: '병원 · 모임 · 기념일' },
   { v: 'todo', label: '할 일', icon: 'todo', bg: '#F1EEE8', fg: '#5B616B', desc: '가족에게 나눠 맡기기' },
   { v: 'money', label: '가계부', icon: 'money', bg: '#FBEFE6', fg: '#B4562C', desc: '지출 · 수입 · 주고받은 돈' },
+  { v: 'post', label: '가족 소식', icon: 'memory', bg: '#EEEAF4', fg: '#6A5891', desc: '사진 · 오늘 있었던 일' },
+  { v: 'anniv', label: '기념일', icon: 'star', bg: '#FDF3DC', fg: '#9A7414', desc: '생일 · 기념일 · 해마다' },
 ]
 
 export default function AddSheet({ preset, onClose }: { preset: AddPreset; onClose: () => void }) {
@@ -42,6 +46,8 @@ export default function AddSheet({ preset, onClose }: { preset: AddPreset; onClo
       {tab === 'plan' && <PlanForm done={onClose} />}
       {tab === 'todo' && <TodoForm done={onClose} />}
       {tab === 'money' && <MoneyForm done={onClose} />}
+      {tab === 'post' && <PostForm done={onClose} />}
+      {tab === 'anniv' && <AnnivForm done={onClose} />}
     </Sheet>
   )
 }
@@ -82,10 +88,11 @@ function CareForm({ preset, done }: { preset: AddPreset; done: () => void }) {
   const kinds = KINDS_FOR[subject?.kind ?? 'none']
   const [kind, setKind] = useState<string>(preset.kind && kinds.includes(preset.kind) ? preset.kind : kinds[0])
   const def = KINDS[kind]
-  const [num, setNum] = useState('')
+  const [num, setNum] = useState(preset.num ?? '')
   const [memo, setMemo] = useState('')
-  const [at, setAt] = useState(new Date().toISOString())
+  const [at, setAt] = useState(preset.at ?? new Date().toISOString())
   const [vis, setVis] = useState('family')
+  const [files, setFiles] = useState<File[]>([])
   const { busy, err, setErr, run } = useSave(done)
 
   useEffect(() => { if (!kinds.includes(kind)) setKind(kinds[0]) }, [sid]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -94,11 +101,14 @@ function CareForm({ preset, done }: { preset: AddPreset; done: () => void }) {
     const v = num.trim() === '' ? null : Number(num)
     if (v != null && (!isFinite(v) || v < 0)) { setErr('숫자를 확인하시길 바랍니다.'); return }
     if (kind === 'memo' && !memo.trim()) { setErr('메모를 적으시길 바랍니다.'); return }
-    void run(() => addRecord(c.fam.id, {
-      subject_id: subject ? subject.id : null, kind, at,
-      value_num: def.unit ? v : null, value_unit: def.unit && v != null ? def.unit : null,
-      value_text: memo.trim() || null, visibility: vis,
-    }))
+    void run(async () => {
+      const r = await addRecord(c.fam.id, {
+        subject_id: subject ? subject.id : null, kind, at,
+        value_num: def.unit ? v : null, value_unit: def.unit && v != null ? def.unit : null,
+        value_text: memo.trim() || null, visibility: vis,
+      })
+      for (const f of files) await uploadPhoto(c.fam.id, f, { record_id: r.id, subject_id: subject?.id }, vis)
+    })
   }
 
   return (
@@ -127,14 +137,20 @@ function CareForm({ preset, done }: { preset: AddPreset; done: () => void }) {
           {def.quick && <div className="chips">{def.quick.map(q => <button key={q} type="button" className={'chip-b' + (num === String(q) ? ' on' : '')} onClick={() => setNum(String(q))}>{q}{def.unitLabel}</button>)}</div>}
         </div>
       )}
+      {kind === 'walk' && subject && !preset.num && (
+        <button type="button" className="timer-start" onClick={() => { c.startWalk(subject.id); done() }} data-testid="walk-start">
+          <Icon name="timer" size={18} />지금 산책 시작 <span>끝나면 시간이 저절로 채워집니다</span>
+        </button>
+      )}
       <label className="field-block">
         <span className="flabel">{kind === 'memo' ? '메모' : '메모 (선택)'}</span>
         <textarea className="input area" rows={2} maxLength={2000} value={memo} onChange={e => setMemo(e.target.value)} placeholder={kind === 'walk' ? '산책 중 특이사항' : '남길 말'} data-testid="care-memo" />
       </label>
+      <PhotoPicker files={files} onChange={setFiles} />
       <WhenField value={at} onChange={setAt} />
       <VisPick value={vis} onChange={setVis} />
       {err && <p className="err" role="alert">{err}</p>}
-      <button className="btn-primary" disabled={busy} onClick={save} data-testid="save">{busy ? '저장하는 중' : '저장'}</button>
+      <button className="btn-primary" disabled={busy} onClick={save} data-testid="save">{busy ? (files.length ? '사진 올리는 중' : '저장하는 중') : '저장'}</button>
     </div>
   )
 }
@@ -219,6 +235,8 @@ function TodoForm({ done }: { done: () => void }) {
   const t0 = todayKey()
   const [title, setTitle] = useState('')
   const [who, setWho] = useState('later')
+  const [rep, setRep] = useState<'once' | 'daily' | 'weekly'>('once')
+  const [days, setDays] = useState<number[]>([weekdayOf(t0) + 1])
   const [due, setDue] = useState<'today' | 'tomorrow' | 'week' | 'pick' | 'none'>('today')
   const [date, setDate] = useState(t0)
   const [vis, setVis] = useState('family')
@@ -230,7 +248,10 @@ function TodoForm({ done }: { done: () => void }) {
   }
   function save() {
     if (!title.trim()) { setErr('할 일을 적으시길 바랍니다.'); return }
-    void run(() => addTask(c.fam.id, { title: title.trim(), due_at: dueIso(), visibility: vis }, who === 'later' ? [] : [who]))
+    const as = who === 'later' ? [] : [who]
+    if (rep === 'weekly' && !days.length) { setErr('요일을 하나 이상 고르시길 바랍니다.'); return }
+    if (rep !== 'once') { void run(() => addRepeatTask(c.fam.id, { title: title.trim(), repeat_rule: rep === 'daily' ? 'daily' : 'weekly:' + [...days].sort().join(','), visibility: vis }, as)); return }
+    void run(() => addTask(c.fam.id, { title: title.trim(), due_at: dueIso(), visibility: vis }, as))
   }
   return (
     <div className="form" data-testid="todo-form">
@@ -240,10 +261,16 @@ function TodoForm({ done }: { done: () => void }) {
         <Chips label="누가" value={who} onChange={setWho} items={[...c.members.map(m => ({ v: m.user_id, label: m.user_id === c.uid ? '나' : m.name })), { v: 'later', label: '나중에 정하기' }]} />
       </div>
       <div className="field-block">
+        <span className="flabel">얼마나 자주</span>
+        <Chips label="반복" value={rep} onChange={setRep} testid="todo-rep" items={[{ v: 'once', label: '한 번' }, { v: 'daily', label: '매일' }, { v: 'weekly', label: '요일마다' }]} />
+        {rep === 'weekly' && <div className="chips">{['월', '화', '수', '목', '금', '토', '일'].map((d, i) => <button key={d} type="button" className={'chip-b day' + (days.includes(i + 1) ? ' on' : '')} aria-pressed={days.includes(i + 1)} onClick={() => setDays(days.includes(i + 1) ? days.filter(x => x !== i + 1) : [...days, i + 1])}>{d}</button>)}</div>}
+        {rep !== 'once' && <span className="hint">날마다 따로 체크합니다. 체크는 그날 하루만 남습니다.</span>}
+      </div>
+      {rep === 'once' && <div className="field-block">
         <span className="flabel">언제까지</span>
         <Chips label="기한" value={due} onChange={setDue} items={[{ v: 'today', label: '오늘까지' }, { v: 'tomorrow', label: '내일까지' }, { v: 'week', label: '이번 주까지' }, { v: 'pick', label: '날짜 고르기' }, { v: 'none', label: '기한 없음' }]} />
         {due === 'pick' && <input className="input" type="date" value={date} onChange={e => setDate(e.target.value)} aria-label="기한 날짜" />}
-      </div>
+      </div>}
       <VisPick value={vis} onChange={setVis} />
       {err && <p className="err" role="alert">{err}</p>}
       <button className="btn-primary" disabled={busy} onClick={save} data-testid="save">{busy ? '저장하는 중' : '할 일 저장'}</button>
@@ -350,6 +377,59 @@ function MoneyForm({ done }: { done: () => void }) {
       <VisPick value={vis} onChange={setVis} />
       {err && <p className="err" role="alert">{err}</p>}
       <button className="btn-primary" disabled={busy} onClick={save} data-testid="save">{busy ? '저장하는 중' : '가계부에 저장'}</button>
+    </div>
+  )
+}
+
+/* ── 가족 소식 ───────────────────────────────── */
+function PostForm({ done }: { done: () => void }) {
+  const c = useFam()
+  const [body, setBody] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [vis, setVis] = useState('family')
+  const { busy, err, setErr, run } = useSave(done)
+  function save() {
+    if (!body.trim()) { setErr('소식을 적으시길 바랍니다.'); return }
+    void run(async () => {
+      const p = await addPost(c.fam.id, body.trim(), vis)
+      for (const f of files) await uploadPhoto(c.fam.id, f, { post_id: p.id }, vis)
+    }, '소식을 올렸습니다')
+  }
+  return (
+    <div className="form" data-testid="post-form">
+      <textarea className="input area" rows={4} maxLength={2000} value={body} onChange={e => setBody(e.target.value)} placeholder="오늘 있었던 일을 가족에게 알려 주세요" aria-label="소식" data-testid="post-body" />
+      <PhotoPicker files={files} onChange={setFiles} />
+      <VisPick value={vis} onChange={setVis} />
+      <span className="hint">함께 보는 사람에게 앱 안 알림이 갑니다.</span>
+      {err && <p className="err" role="alert">{err}</p>}
+      <button className="btn-primary" disabled={busy} onClick={save} data-testid="save">{busy ? (files.length ? '사진 올리는 중' : '올리는 중') : '소식 올리기'}</button>
+    </div>
+  )
+}
+
+/* ── 기념일 ──────────────────────────────────── */
+function AnnivForm({ done }: { done: () => void }) {
+  const c = useFam()
+  const [title, setTitle] = useState('')
+  const [day, setDay] = useState('')
+  const [yearly, setYearly] = useState<'y' | 'n'>('y')
+  const [who, setWho] = useState('')
+  const [vis, setVis] = useState('family')
+  const { busy, err, setErr, run } = useSave(done)
+  function save() {
+    if (!title.trim()) { setErr('기념일 이름을 적으시길 바랍니다.'); return }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { setErr('날짜를 고르시길 바랍니다.'); return }
+    void run(() => addAnniv(c.fam.id, { title: title.trim(), day, yearly: yearly === 'y', subject_id: who || null, visibility: vis }))
+  }
+  return (
+    <div className="form" data-testid="anniv-form">
+      <input className="input" placeholder="예: 결혼기념일 · 처음 만난 날" value={title} maxLength={60} onChange={e => setTitle(e.target.value)} aria-label="기념일 이름" data-testid="anniv-title" />
+      <label className="field-block"><span className="flabel">날짜</span><input className="input" type="date" value={day} onChange={e => setDay(e.target.value)} data-testid="anniv-day" /></label>
+      <Chips label="반복" value={yearly} onChange={setYearly} items={[{ v: 'y', label: '해마다' }, { v: 'n', label: '한 번' }]} />
+      {c.subjects.length > 0 && <div className="field-block"><span className="flabel">누구의 기념일</span><Chips label="누구" value={who} onChange={setWho} items={[...c.subjects.map(s => ({ v: s.id, label: s.name })), { v: '', label: '온 가족' }]} /></div>}
+      <VisPick value={vis} onChange={setVis} />
+      {err && <p className="err" role="alert">{err}</p>}
+      <button className="btn-primary" disabled={busy} onClick={save} data-testid="save">{busy ? '저장하는 중' : '기념일 저장'}</button>
     </div>
   )
 }

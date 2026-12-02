@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useFam, type Rec } from '../lib/data'
+import { useFam, trashAnniv, canEdit, canWrite, errText, type Rec, type Anniv } from '../lib/data'
+import { PhotoGrid } from '../ui/Photos'
+import { dday } from '../lib/format'
 import { todayKey, addDays, dayStart, dayEnd, dayLabel, fmtDate, toneOf, dayKey } from '../lib/format'
 import { Skeleton, Empty, Chips, Failed } from '../ui/kit'
 import { TitleTop, Tabs } from './Top'
 import { RecRow } from './Daily'
 
-type T = 'past' | 'grow'
+type T = 'past' | 'photos' | 'anniv' | 'grow'
 
 export default function Memory({ tab }: { tab: T }) {
   const c = useFam()
   return (
     <>
       <TitleTop title="추억">
-        <Tabs value={tab} onChange={v => c.go('memory/' + v)} items={[{ v: 'past', label: '그날의 기록' }, { v: 'grow', label: '성장' }]} />
+        <Tabs value={tab} onChange={v => c.go('memory/' + v)} items={[{ v: 'past', label: '그날' }, { v: 'photos', label: '사진' }, { v: 'anniv', label: '기념일' }, { v: 'grow', label: '성장' }]} />
       </TitleTop>
-      <main className="page">{tab === 'past' ? <Past /> : <Grow />}</main>
+      <main className="page">{tab === 'past' ? <Past /> : tab === 'photos' ? <Album /> : tab === 'anniv' ? <Annivs /> : <Grow />}</main>
     </>
   )
 }
@@ -106,4 +108,78 @@ function Grow() {
       </section>
     </div>
   )
+}
+
+/* ── 사진(앨범) ──────────────────────────────── */
+function Album() {
+  const c = useFam()
+  const [rows, setRows] = useState<{ path: string; created_at: string }[] | null>(null)
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('photos').select('path,created_at').eq('family_id', c.fam.id).is('deleted_at', null).order('created_at', { ascending: false }).limit(200)
+    setRows((data ?? []) as { path: string; created_at: string }[])
+  }, [c.fam.id])
+  useEffect(() => { void load() }, [load, c.ver])
+  if (rows === null) return <Skeleton rows={2} h={120} />
+  if (!rows.length) return <Empty title="아직 사진이 없습니다" desc="돌봄 기록이나 가족 소식에 사진을 붙이면 여기에 모입니다." action={canWrite(c.role) ? <button className="btn-line" onClick={() => c.openAdd({ tab: 'post' })}>사진으로 소식 올리기</button> : undefined} />
+  const months = new Map<string, string[]>()
+  for (const r of rows) { const k = dayKey(r.created_at).slice(0, 7); months.set(k, [...(months.get(k) ?? []), r.path]) }
+  return (
+    <div className="stack" data-testid="album">
+      {[...months.entries()].map(([k, ps]) => (
+        <section key={k} className="card">
+          <div className="card-h"><b>{Number(k.slice(0, 4))}년 {Number(k.slice(5))}월</b><span>{ps.length}장</span></div>
+          <PhotoGrid paths={ps} />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+/* ── 기념일 ──────────────────────────────────── */
+function nextOf(a: Anniv): string {
+  const t = todayKey()
+  if (!a.yearly) return a.day
+  const md = a.day.slice(5)
+  const y = Number(t.slice(0, 4))
+  const fix = (yy: number) => md === '02-29' && !(yy % 4 === 0 && (yy % 100 !== 0 || yy % 400 === 0)) ? `${yy}-02-28` : `${yy}-${md}`
+  return fix(y) >= t ? fix(y) : fix(y + 1)
+}
+function Annivs() {
+  const c = useFam()
+  const [rows, setRows] = useState<Anniv[] | null>(null)
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('anniversaries').select('*').eq('family_id', c.fam.id).is('deleted_at', null)
+    setRows((data ?? []) as Anniv[])
+  }, [c.fam.id])
+  useEffect(() => { void load() }, [load, c.ver])
+  if (rows === null) return <Skeleton rows={3} />
+  const list = rows.map(a => ({ a, next: nextOf(a) })).sort((x, y) => x.next.localeCompare(y.next))
+  const t = todayKey()
+  return (
+    <div className="stack">
+      {canWrite(c.role) && <button className="btn-line" onClick={() => c.openAdd({ tab: 'anniv' })} data-testid="anniv-add">＋ 기념일 추가</button>}
+      {list.length === 0 ? <Empty title="기념일이 없습니다" desc="생일 · 결혼기념일 · 처음 만난 날을 남기면 D-day 로 알려 드립니다." /> : (
+        <section className="card" data-testid="annivs">
+          {list.map(({ a, next }) => {
+            const past = next < t
+            const years = a.yearly ? Number(next.slice(0, 4)) - Number(a.day.slice(0, 4)) : 0
+            return (
+              <div key={a.id} className="anv" data-testid="anniv-row">
+                <span className="anv-d"><b>{past ? '지남' : dday(next)}</b></span>
+                <div className="anv-m"><b>{a.title}</b><small>{fmtDate(dayStart(next), { month: 'long', day: 'numeric', weekday: 'short' })}{a.yearly && years > 0 ? ` · ${years}주년` : ''}{a.subject_id ? ' · ' + (c.subjects.find(s => s.id === a.subject_id)?.name ?? '') : ''}{!a.yearly ? ' · 한 번' : ''}</small></div>
+                {canEdit(c, a.created_by) && <AnvTrash id={a.id} />}
+              </div>
+            )
+          })}
+        </section>
+      )}
+      <p className="hint center-t">해마다 돌아오는 기념일은 지나면 다음 해 날짜로 저절로 넘어갑니다.</p>
+    </div>
+  )
+}
+function AnvTrash({ id }: { id: string }) {
+  const c = useFam()
+  const [sure, setSure] = useState(false)
+  if (!sure) return <button className="x" aria-label="기념일 삭제" onClick={() => setSure(true)}>×</button>
+  return <button className="x-sure" onClick={async () => { try { await trashAnniv(id); c.toast('휴지통으로 보냈습니다'); c.refresh() } catch (e) { c.toast(errText(e)) } }}>삭제</button>
 }

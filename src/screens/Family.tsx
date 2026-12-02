@@ -6,6 +6,7 @@ import { Icon } from '../ui/Icon'
 import { IconTile, Sheet, Chips, Skeleton } from '../ui/kit'
 import { MyDot, NewFamilySheet } from './Top'
 import { NewSubjectSheet } from './Home'
+import { NewsSection } from './News'
 
 const ROLE: Record<string, string> = { admin: '관리자', co_admin: '공동 관리자', member: '구성원', viewer: '보기 전용' }
 const PTONES = [TONES.purple, TONES.blue, TONES.green, TONES.orange]
@@ -84,6 +85,8 @@ export default function FamilyScreen() {
             </div>
           )}
         </section>
+
+        <NewsSection />
       </main>
       {inv && <InviteSheet onClose={() => setInv(false)} />}
       {mk && <NewFamilySheet onClose={() => setMk(false)} />}

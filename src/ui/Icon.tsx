@@ -39,6 +39,11 @@ export const IC = {
   sign: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   poop: 'M8 20h8a4 4 0 0 0 1-7.9A3.5 3.5 0 0 0 13 8a3 3 0 0 0-5 1.5A4 4 0 0 0 8 20z',
   pee: 'M12 3s5 6 5 10a5 5 0 0 1-10 0c0-4 5-10 5-10z',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0',
+  timer: 'M12 8v5l3 2M9 2h6M12 4a9 9 0 1 0 0 18 9 9 0 1 0 0-18',
+  download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  restore: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
 } as const
 
 export type IconName = keyof typeof IC

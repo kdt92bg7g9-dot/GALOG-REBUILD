@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useFam, setTaskDone, addSubject, errText, canWrite, type Task, type Ev, type Money, type Cat } from '../lib/data'
+import { useFam, setTaskDone, setTaskDayDone, repeatsOn, addSubject, errText, canWrite, type Task, type Ev, type Money, type Cat } from '../lib/data'
 import { todayKey, addDays, dayStart, dayEnd, weekdayOf, WD, dayKey, dday, fmtDate, timeLabel, won, monthRange, thisMonth, toneOf, SUBJECT_KIND } from '../lib/format'
 import { Icon } from '../ui/Icon'
 import { Ring, Sheet, Skeleton, Failed } from '../ui/kit'
@@ -32,8 +32,8 @@ export default function Home() {
     try {
       const { y, m } = thisMonth(); const mr = monthRange(y, m)
       const lastMon = addDays(mon, -7)
-      const [tk, recT, ev, nx, mo, ct, wr, lw, lt] = await Promise.all([
-        supabase.from('tasks').select('*').eq('family_id', fid).is('deleted_at', null)
+      const [tk, recT, ev, nx, mo, ct, wr, lw, lt, rp, ck] = await Promise.all([
+        supabase.from('tasks').select('*').eq('family_id', fid).eq('kind', 'once').is('deleted_at', null)
           // (기한 없음 또는 오늘까지) 그리고 (아직 안 함 또는 오늘 끝냄) — 값은 따옴표로 감쌈(PostgREST 규칙)
           .or(`and(or(due_at.is.null,due_at.lt."${new Date(dayEnd(t0)).toISOString()}"),or(done_at.is.null,done_at.gte."${new Date(dayStart(t0)).toISOString()}"))`)
           .order('due_at', { ascending: true, nullsFirst: false }).limit(6),
@@ -45,14 +45,19 @@ export default function Home() {
         supabase.from('records').select('at').eq('family_id', fid).is('deleted_at', null).gte('at', dayStart(mon)).lt('at', dayStart(addDays(mon, 7))),
         supabase.from('records').select('kind').eq('family_id', fid).is('deleted_at', null).gte('at', dayStart(lastMon)).lt('at', dayStart(mon)),
         supabase.from('tasks').select('done_at').eq('family_id', fid).is('deleted_at', null).gte('due_at', dayStart(lastMon)).lt('due_at', dayStart(mon)),
+        supabase.from('tasks').select('*').eq('family_id', fid).eq('kind', 'repeat').is('deleted_at', null).order('created_at'),
+        supabase.from('task_checks').select('task_id,done_at').eq('family_id', fid).eq('day', t0),
       ])
-      for (const r of [tk, recT, ev, nx, mo, ct, wr, lw, lt]) if (r.error) throw r.error
+      for (const r of [tk, recT, ev, nx, mo, ct, wr, lw, lt, rp, ck]) if (r.error) throw r.error
+      // 정기 할 일: 오늘 해당하는 것만, 오늘 체크한 것은 끝낸 것으로
+      const checked = new Map(((ck.data ?? []) as { task_id: string; done_at: string }[]).map(x => [x.task_id, x.done_at]))
+      const reps = ((rp.data ?? []) as Task[]).filter(t => repeatsOn(t.repeat_rule ?? null, t0, weekdayOf(t0))).map(t => ({ ...t, done_at: checked.get(t.id) ?? null }))
       const by: Record<string, number> = {}
       for (const r of (recT.data ?? []) as { subject_id: string | null }[]) if (r.subject_id) by[r.subject_id] = (by[r.subject_id] ?? 0) + 1
       const lwr = (lw.data ?? []) as { kind: string }[]
       const ltk = (lt.data ?? []) as { done_at: string | null }[]
       setD({
-        todos: (tk.data ?? []) as Task[], todayBySubject: by, weekEvents: (ev.data ?? []) as Ev[], next: ((nx.data ?? []) as Ev[])[0] ?? null,
+        todos: [...reps, ...(tk.data ?? []) as Task[]], todayBySubject: by, weekEvents: (ev.data ?? []) as Ev[], next: ((nx.data ?? []) as Ev[])[0] ?? null,
         month: (mo.data ?? []) as Money[], cats: Object.fromEntries(((ct.data ?? []) as Cat[]).map(x => [x.id, x])),
         weekRecs: ((wr.data ?? []) as { at: string }[]).map(x => dayKey(x.at)),
         last: { walks: lwr.filter(x => x.kind === 'walk').length, recs: lwr.length, doneP: ltk.length ? Math.round(ltk.filter(x => x.done_at).length / ltk.length * 100) : null },
@@ -67,7 +72,7 @@ export default function Home() {
     if (!canWrite(c.role)) { c.toast('보기 전용 구성원은 체크할 수 없습니다'); return }
     // 화면을 먼저 바꾸고(빠르게), 실패하면 되돌림
     setD(x => x && { ...x, todos: x.todos.map(y => y.id === t.id ? { ...y, done_at: y.done_at ? null : new Date().toISOString() } : y) })
-    try { await setTaskDone(t.id, !t.done_at) } catch (e) { c.toast(errText(e)); void load() }
+    try { if (t.kind === 'repeat') await setTaskDayDone(t.id, t0, !t.done_at); else await setTaskDone(t.id, !t.done_at) } catch (e) { c.toast(errText(e)); void load() }
   }
 
   const todos = d?.todos ?? []
@@ -114,6 +119,7 @@ export default function Home() {
                 <button key={t.id} className={'todo' + (t.done_at ? ' is-done' : '')} onClick={() => void toggle(t)} data-testid="todo" aria-pressed={!!t.done_at}>
                   <span className="tcheck"><Icon name="check" size={12} stroke={4} /></span>
                   <span className="ttxt">{t.title}</span>
+                  {t.kind === 'repeat' && <small className="late">정기</small>}
                   {t.due_at && !t.done_at && dayKey(t.due_at) < t0 && <small className="late">지남</small>}
                 </button>
               ))}

@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { supabase } from '../lib/supabase'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/kit'
-import { useFam, createFamily, errText } from '../lib/data'
+import { useFam, createFamily, errText, markAllRead, type Notif } from '../lib/data'
+import { ago } from '../lib/format'
 
 // 오른쪽 위 MY 동그라미(시안: 보라 · 내 이름 첫 글자)
 export function MyDot() {
@@ -20,7 +22,7 @@ export function HomeTop() {
         <button className="fam-switch" onClick={() => setOpen(!open)} aria-expanded={open} data-testid="family-name">
           <span>{c.fam.name}</span><Icon name="chevDown" size={16} stroke={2.4} />
         </button>
-        <MyDot />
+        <div className="top-r"><Bell /><MyDot /></div>
       </header>
       {open && (
         <div className="sp-menu" data-testid="family-menu">
@@ -77,5 +79,46 @@ export function Tabs<T extends string>({ items, value, onChange }: { items: { v:
     <div className="pilltabs" role="tablist">
       {items.map(it => <button key={it.v} role="tab" aria-selected={it.v === value} className={it.v === value ? 'on' : ''} onClick={() => onChange(it.v)} data-testid={'tab-' + it.v}>{it.label}</button>)}
     </div>
+  )
+}
+
+// 알림 종(시안: 머리줄 오른쪽) — 읽지 않은 수, 누르면 알림 목록
+const NOTIF_TEXT: Record<string, string> = { post: '새 소식을 올렸습니다', comment: '소식에 댓글을 남겼습니다', task_assigned: '할 일을 맡겼습니다' }
+export function Bell() {
+  const c = useFam()
+  const [items, setItems] = useState<Notif[]>([])
+  const [open, setOpen] = useState(false)
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('notifications').select('*').eq('family_id', c.fam.id).order('created_at', { ascending: false }).limit(50)
+    setItems((data ?? []) as Notif[])
+  }, [c.fam.id])
+  useEffect(() => { void load() }, [load, c.ver])
+  const unread = items.filter(n => !n.read_at)
+  function openIt() {
+    setOpen(true)
+    const ids = unread.map(n => n.id)
+    if (ids.length) void markAllRead(ids).then(() => setItems(xs => xs.map(x => ({ ...x, read_at: x.read_at ?? new Date().toISOString() }))))
+  }
+  const name = (u: string | null) => !u ? '예전 구성원' : u === c.uid ? '나' : c.members.find(m => m.user_id === u)?.name ?? '예전 구성원'
+  return (
+    <>
+      <button className="bell" onClick={openIt} aria-label={`알림 ${unread.length}개`} data-testid="bell">
+        <Icon name="bell" size={20} />{unread.length > 0 && <span className="bdg" data-testid="bell-count">{unread.length > 9 ? '9+' : unread.length}</span>}
+      </button>
+      {open && (
+        <Sheet title="알림" onClose={() => setOpen(false)} testid="inbox">
+          {items.length === 0 ? <p className="hint">새 알림이 없습니다. 가족이 소식을 올리거나 할 일을 맡기면 여기에 보입니다.</p> : (
+            <div className="inbox">
+              {items.map(n => (
+                <a key={n.id} href={n.kind === 'task_assigned' ? '#/daily/plan' : '#/family'} className={'inb' + (n.read_at ? '' : ' new')} onClick={() => setOpen(false)}>
+                  <span className="mark" style={{ width: 40, height: 40, background: '#EEEAF4', color: '#4E3A6E' }}>{name(n.actor_id).slice(0, 1)}</span>
+                  <span className="inb-t"><b>{name(n.actor_id)}님이 {NOTIF_TEXT[n.kind] ?? ''}</b><small>{ago(n.created_at)}</small></span>
+                </a>
+              ))}
+            </div>
+          )}
+        </Sheet>
+      )}
+    </>
   )
 }

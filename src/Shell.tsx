@@ -5,6 +5,7 @@ import { FamCtx, setLastFamily, acceptInvite, createFamily, errText, type Ctx, t
 import { Icon } from './ui/Icon'
 import { Sheet, Skeleton, Failed, Empty } from './ui/kit'
 import AddSheet from './screens/AddSheet'
+import { Boundary } from './ui/Boundary'
 import { RecordSheet } from './screens/Detail'
 import Home from './screens/Home'
 import Daily from './screens/Daily'
@@ -20,6 +21,9 @@ function readRoute(): string[] {
 }
 
 const INVITE_KEY = 'galog.invite'
+const WALK_KEY = 'galog.walk'
+type Walk = { sid: string; start: string }
+function readWalk(): Walk | null { try { const w = JSON.parse(localStorage.getItem(WALK_KEY) ?? 'null'); return w && w.sid && w.start ? w : null } catch { return null } }
 
 export default function Shell({ session }: { session: Session }) {
   const uid = session.user.id
@@ -37,6 +41,9 @@ export default function Shell({ session }: { session: Session }) {
   const [toastMsg, setToastMsg] = useState('')
   const [invite, setInvite] = useState<string>(() => sessionStorage.getItem(INVITE_KEY) ?? '')
   const tRef = useRef<number | undefined>(undefined)
+  const [walk, setWalk] = useState<Walk | null>(readWalk)
+  const [tick, setTick] = useState(0)
+  useEffect(() => { if (!walk) return; const t = window.setInterval(() => setTick(x => x + 1), 15000); return () => window.clearInterval(t) }, [walk])
 
   useEffect(() => {
     const on = () => { setRoute(readRoute()); window.scrollTo({ top: 0 }) }
@@ -98,6 +105,7 @@ export default function Shell({ session }: { session: Session }) {
     openAdd: (p?: AddPreset) => setAdd(p ?? {}),
     openRecord: (r: Rec) => setRec(r),
     go: (path: string) => { window.location.hash = '#/' + path },
+    startWalk: (sid: string) => { const w = { sid, start: new Date().toISOString() }; localStorage.setItem(WALK_KEY, JSON.stringify(w)); setWalk(w); toast('산책을 시작했습니다') },
   } : null, [uid, myName, families, fam, role, members, subjects, ver, toast])
 
   if (boot === 'load') return <main className="center"><Skeleton rows={4} /></main>
@@ -114,13 +122,27 @@ export default function Shell({ session }: { session: Session }) {
   return (
     <FamCtx.Provider value={ctx}>
       <div className="app">
+        <Boundary resetKey={route.join('/')}>
         {tab === 'home' && <Home />}
         {tab === 'daily' && <Daily tab={(r1 as 'log' | 'plan' | 'money') || 'log'} />}
         {tab === 'family' && <FamilyScreen />}
         {tab === 'memory' && <Memory tab={(r1 as 'past' | 'grow') || 'past'} />}
         {tab === 'my' && <My />}
         {tab === 's' && <SubjectScreen id={r1 ?? ''} />}
+        </Boundary>
 
+        {walk && (() => {
+          const sub = subjects.find(x => x.id === walk.sid)
+          const min = Math.max(1, Math.round((Date.now() - new Date(walk.start).getTime()) / 60000))
+          void tick
+          return (
+            <div className="walkbar" role="status" data-testid="walkbar">
+              <span className="wb-dot" /><b>{sub?.name ?? '산책'} 산책 중</b><span>{min}분</span>
+              <button className="wb-end" onClick={() => { localStorage.removeItem(WALK_KEY); setWalk(null); setAdd({ tab: 'care', subjectId: walk.sid, kind: 'walk', num: String(min), at: walk.start }) }} data-testid="walk-end">끝내기</button>
+              <button className="wb-x" aria-label="산책 기록 취소" onClick={() => { localStorage.removeItem(WALK_KEY); setWalk(null); toast('산책 시간을 지웠습니다') }}>×</button>
+            </div>
+          )
+        })()}
         {toastMsg && <div className="toast" role="status" data-testid="toast">{toastMsg}</div>}
 
         <nav className="navbar" aria-label="하단 메뉴">
@@ -131,8 +153,10 @@ export default function Shell({ session }: { session: Session }) {
           <NavA to="memory" active={navActive} icon="memory" label="추억" />
         </nav>
 
+        <Boundary resetKey={add ? 'a' : rec ? 'r' : ''}>
         {add && <AddSheet preset={add} onClose={() => setAdd(null)} />}
         {rec && <RecordSheet rec={rec} onClose={() => setRec(null)} />}
+        </Boundary>
       </div>
     </FamCtx.Provider>
   )

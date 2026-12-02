@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { PhotoGrid } from '../ui/Photos'
 import { Sheet, VisPick, IconTile } from '../ui/kit'
 import { KINDS, kindLabel, kindIcon, valueText, recordSummary, dateFull, timeLabel, toLocalInput, fromLocalInput, VIS_LABEL, won, OCCASION, toneOf } from '../lib/format'
 import { useFam, canEdit, updateRecord, trashRecord, updateMoney, trashMoney, errText, type Rec, type Money, type Cat } from '../lib/data'
@@ -39,6 +41,8 @@ export function RecordSheet({ rec, onClose }: { rec: Rec; onClose: () => void })
   const mine = canEdit(c, rec.created_by)
   const val = valueText(rec)
   const sum = recordSummary(rec)
+  const [paths, setPaths] = useState<string[]>([])
+  useEffect(() => { void supabase.from('photos').select('path').eq('record_id', rec.id).is('deleted_at', null).order('created_at').then(({ data }) => setPaths(((data ?? []) as { path: string }[]).map(x => x.path))) }, [rec.id])
 
   function save() {
     const v = num.trim() === '' ? null : Number(num)
@@ -63,6 +67,7 @@ export function RecordSheet({ rec, onClose }: { rec: Rec; onClose: () => void })
           <div><span>함께 보는 사람</span><b>{VIS_LABEL[rec.visibility] ?? rec.visibility}</b></div>
         </div>
         {rec.value_text && <div className="det-memo"><span>메모</span><p>{rec.value_text}</p></div>}
+        <PhotoGrid paths={paths} />
         {err && <p className="err" role="alert">{err}</p>}
         {mine && (
           <div className="two-btn">

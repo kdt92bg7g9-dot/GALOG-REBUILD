@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { useFam, setTaskDone, trashEvent, trashTask, canWrite, canEdit, errText, type Rec, type Ev, type Task, type Money, type Cat } from '../lib/data'
+import { useFam, setTaskDone, setTaskDayDone, repeatsOn, repeatLabel, trashEvent, trashTask, canWrite, canEdit, errText, type Rec, type Ev, type Task, type Money, type Cat } from '../lib/data'
 import { todayKey, addDays, dayStart, dayEnd, dayLabel, dayKey, hhmm, timeLabel, kindLabel, kindIcon, valueText, recordSummary, toneOf, monthRange, thisMonth, weekdayOf, WD, won, OCCASION, dateShort, fmtDate } from '../lib/format'
 import { Icon } from '../ui/Icon'
 import { IconTile, Skeleton, Failed, Empty, Seg, Sheet } from '../ui/kit'
@@ -103,15 +103,17 @@ function PlanTab() {
 
   const load = useCallback(async () => {
     setState('load')
-    const [e, t, a] = await Promise.all([
+    const [e, t, a, ck] = await Promise.all([
       supabase.from('events').select('*').eq('family_id', c.fam.id).is('deleted_at', null).gte('starts_at', r.from).lt('starts_at', r.to).order('starts_at'),
       supabase.from('tasks').select('*').eq('family_id', c.fam.id).is('deleted_at', null).order('done_at', { ascending: true, nullsFirst: true }).order('due_at', { ascending: true, nullsFirst: false }).limit(300),
       supabase.from('task_assignments').select('task_id,user_id').eq('family_id', c.fam.id),
+      supabase.from('task_checks').select('task_id,done_at').eq('family_id', c.fam.id).eq('day', todayKey()),
     ])
-    if (e.error || t.error || a.error) { setState('fail'); return }
+    if (e.error || t.error || a.error || ck.error) { setState('fail'); return }
+    const checked = new Map(((ck.data ?? []) as { task_id: string; done_at: string }[]).map(x => [x.task_id, x.done_at]))
     const as: Record<string, string[]> = {}
     for (const x of (a.data ?? []) as { task_id: string; user_id: string }[]) (as[x.task_id] ??= []).push(x.user_id)
-    setEvs((e.data ?? []) as Ev[]); setTasks(((t.data ?? []) as Task[]).map(x => ({ ...x, assignees: as[x.id] ?? [] }))); setState('ok')
+    setEvs((e.data ?? []) as Ev[]); setTasks(((t.data ?? []) as Task[]).map(x => ({ ...x, assignees: as[x.id] ?? [], ...(x.kind === 'repeat' ? { done_at: checked.get(x.id) ?? null } : {}) }))); setState('ok')
   }, [c.fam.id, r.from, r.to])
   useEffect(() => { void load() }, [load, c.ver])
 
@@ -120,12 +122,14 @@ function PlanTab() {
   const t0 = todayKey()
   const cells = Array.from({ length: Math.ceil((lead + r.days) / 7) * 7 }, (_, i) => { const n = i - lead + 1; return n >= 1 && n <= r.days ? n : 0 })
   const evDays = useMemo(() => { const m: Record<number, number> = {}; for (const e of evs) { const n = Number(dayKey(e.starts_at).slice(8)); m[n] = (m[n] ?? 0) + 1 } return m }, [evs])
-  const open = tasks.filter(t => !t.done_at), done = tasks.filter(t => t.done_at)
+  const reps = tasks.filter(t => t.kind === 'repeat')
+  const once = tasks.filter(t => t.kind !== 'repeat')
+  const open = once.filter(t => !t.done_at), done = once.filter(t => t.done_at)
 
   async function toggle(t: Task) {
     if (!canWrite(c.role)) { c.toast('보기 전용 구성원은 체크할 수 없습니다'); return }
     setTasks(ts => ts.map(x => x.id === t.id ? { ...x, done_at: x.done_at ? null : new Date().toISOString() } : x))
-    try { await setTaskDone(t.id, !t.done_at); c.refresh() } catch (e) { c.toast(errText(e)); void load() }
+    try { if (t.kind === 'repeat') await setTaskDayDone(t.id, todayKey(), !t.done_at); else await setTaskDone(t.id, !t.done_at); c.refresh() } catch (e) { c.toast(errText(e)); void load() }
   }
 
   return (
@@ -167,21 +171,27 @@ function PlanTab() {
           {done.length > 0 && <details className="done"><summary>끝낸 일 {done.length}개</summary><div className="tasks">{done.map(t => <TaskRow key={t.id} t={t} toggle={toggle} />)}</div></details>}
         </>)}
       </section>
+      {reps.length > 0 && (
+        <section className="card" data-testid="repeat-tasks">
+          <div className="card-h"><b>정기 할 일</b><span>오늘 {reps.filter(t => repeatsOn(t.repeat_rule ?? null, todayKey(), weekdayOf(todayKey())) && t.done_at).length}/{reps.filter(t => repeatsOn(t.repeat_rule ?? null, todayKey(), weekdayOf(todayKey()))).length}</span></div>
+          <div className="tasks">{reps.map(t => <TaskRow key={t.id} t={t} toggle={toggle} today={repeatsOn(t.repeat_rule ?? null, todayKey(), weekdayOf(todayKey()))} />)}</div>
+        </section>
+      )}
       {sel && <EventSheet e={sel} tasks={tasks.filter(t => t.event_id === sel.id)} onClose={() => setSel(null)} />}
     </div>
   )
 }
 
-function TaskRow({ t, toggle }: { t: Task; toggle: (t: Task) => void }) {
+function TaskRow({ t, toggle, today = true }: { t: Task; toggle: (t: Task) => void; today?: boolean }) {
   const c = useFam()
   const who = (t.assignees ?? []).map(u => u === c.uid ? '나' : c.members.find(m => m.user_id === u)?.name ?? '').filter(Boolean)
   const late = t.due_at && !t.done_at && dayKey(t.due_at) < todayKey()
   return (
     <div className={'task' + (t.done_at ? ' is-done' : '')} data-testid="task-row">
-      <button className={'tcheck2' + (t.done_at ? ' on' : '')} onClick={() => toggle(t)} aria-label={t.done_at ? t.title + ' 끝냄 취소' : t.title + ' 끝냄'} aria-pressed={!!t.done_at}><Icon name="check" size={13} stroke={3.5} /></button>
+      <button className={'tcheck2' + (t.done_at ? ' on' : '')} disabled={!today} onClick={() => toggle(t)} aria-label={t.done_at ? t.title + ' 끝냄 취소' : t.title + ' 끝냄'} aria-pressed={!!t.done_at}><Icon name="check" size={13} stroke={3.5} /></button>
       <div className="task-main">
         <b>{t.title}</b>
-        <small>{[t.due_at ? dateShort(t.due_at) + '까지' : '', who.length ? who.join(' · ') : '', t.event_id ? '일정에 붙음' : ''].filter(Boolean).join(' · ')}{late && <span className="late-t"> · 지남</span>}</small>
+        <small>{[t.kind === 'repeat' ? repeatLabel(t.repeat_rule ?? null) + (today ? '' : ' · 오늘은 쉬는 날') : '', t.due_at ? dateShort(t.due_at) + '까지' : '', who.length ? who.join(' · ') : '', t.event_id ? '일정에 붙음' : ''].filter(Boolean).join(' · ')}{late && <span className="late-t"> · 지남</span>}</small>
       </div>
       {canEdit(c, t.created_by) && <TaskTrash id={t.id} />}
     </div>
