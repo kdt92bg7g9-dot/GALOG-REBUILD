@@ -261,6 +261,8 @@ GALOG-REBUILD/
 
 - 2026-12-02 · 새 서버 기록 표 만들기(대표 「ㅇㅋ」): records(일상 기록) · record_notes(기록 메모) · events(일정) · tasks(할 일, 일정에 붙이기) · task_assignments(담당) · money_categories(가계부 분류) · money_entries(가계부 · 주고받은 돈) 7개 + 할 일 완료 함수 set_task_done. 파일 0006_records.sql · 되돌리기 0006_records_rollback.sql. 시험 28개 통과(되돌려서 서버는 빈 상태). 보는 범위 family · guardians(관리자 · 공동 관리자) · private(나만) / 지우기는 휴지통만 / 다른 가족의 대상 · 일정 · 분류는 붙일 수 없음. 남은 일: 휴지통 30일 비우기 예약 작업, 되풀이 할 일의 회차별 완료, 사진 · 소식 · 기념일 · 알림 표.
 
+- 2026-12-02 · 옮기기 준비(대표 「진행해」): 새 서버 옮기기 함수(0007, 가짜 기록 시험 통과 — 두 번 돌려도 한 번만 · 좌표 · 사진 제외 · 함께 돌본 반려동물만 가족 공개 · 되돌리기 0건 남음) + 옮기기 프로그램 scripts/migrate + GitHub Actions 「옮기기(시험 계정)」(손으로만). 기록 내용이 대화를 거치지 않게 서버끼리 옮김. 대표 계정 리허설은 비밀값 2개(LEGACY_DB_URL · NEW_DB_URL) 등록 대기.
+
 ## H. 다음 작업 목록
 
 | 구분 | 작업 | 관련 ID |

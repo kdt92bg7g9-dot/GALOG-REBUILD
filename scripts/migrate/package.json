@@ -1,0 +1,7 @@
+{
+  "name": "galog-migrate",
+  "private": true,
+  "type": "module",
+  "description": "옛 가록 → 새 가록 옮기기 (시험 계정 전용). GitHub Actions 에서만 실행.",
+  "dependencies": { "pg": "^8.13.0" }
+}
