@@ -149,7 +149,7 @@ async function ensureUser(uid) {
       values ($1, $2, $3, $4, $5, now()) on conflict do nothing`, [i.provider_id, uid, i.identity_data, i.provider, i.created_at]);
   }
   await neu.query(`insert into public.migration_log (batch, source, source_id, target_table, target_id, user_id)
-    values ($1, 'auth_user', $2, 'auth_users', $2, $2)`, [BATCH, uid]);
+    values ($1, 'auth_user', $2::text, 'auth_users', $2::text, $3::uuid)`, [BATCH, uid, uid]);
 }
 
 main().catch(e => { console.error('중단:', safeErr(e)); process.exitCode = 1; })
