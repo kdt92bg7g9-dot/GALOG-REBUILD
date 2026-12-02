@@ -1,0 +1,38 @@
+# 새 가록 배포 — main 에 올리면 화면을 만들어 Cloudflare 에 바로 올림
+# 비밀값 CLOUDFLARE_API_TOKEN 이 없으면 아무것도 하지 않고 끝남(Cloudflare 자체 연결로 배포하는 경우)
+name: 배포
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md', 'scripts/**', 'supabase/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: 열쇠 확인
+        run: |
+          if [ -z "$CF_TOKEN" ]; then echo "CLOUDFLARE_API_TOKEN 이 없어 건너뜀"; fi
+      - uses: actions/checkout@v4
+        if: env.CF_TOKEN != ''
+      - uses: actions/setup-node@v4
+        if: env.CF_TOKEN != ''
+        with:
+          node-version: 22
+      - name: 화면 만들기 · 올리기
+        if: env.CF_TOKEN != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npm ci --no-audit --no-fund && npx --yes wrangler@4 deploy
