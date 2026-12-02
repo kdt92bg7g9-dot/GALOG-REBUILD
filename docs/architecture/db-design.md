@@ -15,6 +15,8 @@
 
 ## 2. 표 목록 (예정)
 
+> 2026-12-02 적용 완료: 계정 · 가족 · 돌봄 대상 · 운영(0001~0005), 기록 · 기록 메모 · 일정 · 할 일 · 담당 · 가계부 분류 · 가계부 내역(0006). 나머지(care_subject_details · profile_links · comments · reminders · files · photos · albums · anniversaries · posts · life_info · notifications · usage_stats)는 다음 차례.
+
 | 묶음 | 표 | 주요 칸 | 비고 |
 | --- | --- | --- | --- |
 | 계정 | profiles | id(=auth uid), display_name, avatar_path, last_family_id, onboard_choice(jsonb: 나는 누구 · 돌볼 대상), created_at | |

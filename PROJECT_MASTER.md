@@ -259,6 +259,8 @@ GALOG-REBUILD/
 
 - 2026-12-02 · 새 서버 기본 표 만들기(대표 「실행해」): 표 9개(profiles · consents · families · family_members · invites · care_subjects · error_logs · audit_logs · migration_log) + 함수 3개(가족 만들기 · 초대 만들기 · 초대 받기). 파일 supabase/migrations/0001~0005 · 되돌리기 0001_base_rollback.sql. 재시험에서 기본으로 열려 있던 「표 통째 비우기」 권한을 발견해 닫음(0005). 시험 19개 통과(시험 뒤 전부 되돌림 — 서버는 빈 상태). 보안 점검: 남은 알림은 의도한 것(작업 기록 · 옮기기 기록 표는 이용자가 못 읽게 · 함수 3개는 로그인한 사람만).
 
+- 2026-12-02 · 새 서버 기록 표 만들기(대표 「ㅇㅋ」): records(일상 기록) · record_notes(기록 메모) · events(일정) · tasks(할 일, 일정에 붙이기) · task_assignments(담당) · money_categories(가계부 분류) · money_entries(가계부 · 주고받은 돈) 7개 + 할 일 완료 함수 set_task_done. 파일 0006_records.sql · 되돌리기 0006_records_rollback.sql. 시험 28개 통과(되돌려서 서버는 빈 상태). 보는 범위 family · guardians(관리자 · 공동 관리자) · private(나만) / 지우기는 휴지통만 / 다른 가족의 대상 · 일정 · 분류는 붙일 수 없음. 남은 일: 휴지통 30일 비우기 예약 작업, 되풀이 할 일의 회차별 완료, 사진 · 소식 · 기념일 · 알림 표.
+
 ## H. 다음 작업 목록
 
 | 구분 | 작업 | 관련 ID |

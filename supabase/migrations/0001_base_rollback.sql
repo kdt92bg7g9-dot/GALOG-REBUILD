@@ -1,4 +1,4 @@
--- 0001~0005 전체 되돌리기 (새 서버 galog-rebuild 전용 — 운영 서버에서 실행 금지)
+-- 0001~0005 전체 되돌리기 (0006 이 있으면 0006_records_rollback.sql 을 먼저) (새 서버 galog-rebuild 전용 — 운영 서버에서 실행 금지)
 -- 표를 지우면 그 안의 기록도 모두 지워짐. 이용자 기록이 들어간 뒤에는 백업 없이 실행하지 않는다.
 drop trigger if exists on_auth_user_created on auth.users;
 drop function if exists public.accept_invite(text);
