@@ -7,7 +7,7 @@
 
 | 항목 | 내용 |
 | --- | --- |
-| 문서 버전 | v1.2 (AdSense 유지) |
+| 문서 버전 | v1.3 (STEP 3 확정) |
 | 최근 업데이트 | 2026-12-02 |
 | 문서 위치 | GALOG-REBUILD 저장소 최상위 (2026-12-02 첫 커밋) |
 
@@ -32,8 +32,8 @@
 | 프로젝트 목적 | 운영 중인 가록을 구조 · 기능 · 메뉴 · UX · 데이터까지 새로 설계해 전면 개편. 기존 회원 · 데이터는 최대한 유지하고, 신규가 안정적으로 완성된 뒤 전환 |
 | 서비스 방향성 | 가족 구성원과 돌봄 대상(아이 · 반려동물 · 부모님)의 일상 · 일정 · 지출 · 추억을 한곳에 기록하고 함께 보는 가족 플랫폼 (기획서 초안 기준, 승인 대기) |
 | 핵심 원칙 | **Simple to Use. Easy to Find.** 모바일 우선 · 일관된 디자인 · 확장 쉬운 구조 · 보안과 개인정보 우선 |
-| 현재 개발 단계 | **STEP 3 시스템 · 기술 설계 — v0.2, 결정 6건 중 5건 확정, 호스팅만 승인 대기** |
-| 전체 진행률 | STEP 15개 중 완료 2개 (STEP 1 · 2) · 진행 중 2개 (STEP 3 · 13). 퍼센트는 계산하지 않음 (CNF-06) |
+| 현재 개발 단계 | **STEP 3 완료 (설계 v1.0, 2026-12-02) → STEP 4 UI/UX 설계 착수 대기** |
+| 전체 진행률 | STEP 15개 중 완료 3개 (STEP 1 · 2 · 3) · 진행 중 1개 (STEP 13). 퍼센트는 계산하지 않음 (CNF-06) |
 | 최근 업데이트 | 2026-12-02 |
 
 ### 진행 단계 현황
@@ -42,7 +42,7 @@
 | --- | --- | --- | --- |
 | 1 | 기존 서비스 분석 | **완료** — 코드 · 운영 DB(읽기 전용) · 백업 · Android · 서버 함수 점검 | 대화 보고 · §C-2 · 설계 문서 3장 |
 | 2 | 신규 서비스 기획서 | **완료 — v1.0 확정 (2026-12-02)** | [기획서 원본](https://claude.ai/artifact/FDRxfnFSEYXmHEWMQ4DswK) · [요약본](docs/planning/service-plan.md) |
-| 3 | 시스템 · 기술 설계 | 진행 중 — v0.2, 호스팅(3번)만 승인 대기 | [system-architecture.md](docs/architecture/system-architecture.md) |
+| 3 | 시스템 · 기술 설계 | **완료 — v1.0 확정 (2026-12-02)** | [system-architecture.md](docs/architecture/system-architecture.md) |
 | 4 | UI/UX · 디자인 설계 | 시작 전 | — |
 | 5 | 데이터베이스 설계 | 시작 전 | — |
 | 6 | 신규 서비스 개발 | 시작 전 (코드 작성 금지 유지) | — |
@@ -71,6 +71,7 @@
 | 2026-12-02 | 닫힌 기능 정리 공지는 신규 서비스를 다 만들고 최종 배포한 뒤에 게시. 「최종 배포해줘」 다음 답변에서 리마인드 | 대표님 | M17 |
 | 2026-12-02 | 기술 결정: React + TypeScript + Vite, Supabase 새 프로젝트(서울), 개발 중 무료 · 오픈 때 Pro 검토, 오류 자체 기록, Supabase는 운영 프로젝트 하나만(개발 · 시험은 로컬) | 대표님 | M20 |
 | 2026-12-02 | 웹 광고 AdSense 기존 연결(게시자 ID) 유지 | 대표님 | M21 |
+| 2026-12-02 | 호스팅 Cloudflare Pages(무료) → STEP 3 설계 v1.0 확정 | 대표님 | M22 |
 
 ## B. 기능 개발 현황
 
@@ -106,7 +107,7 @@
 
 | 항목 | 상태 |
 | --- | --- |
-| 기술 스택 | **확정 (2026-12-02):** 화면 React + TypeScript + Vite · 서버 Supabase 새 운영 프로젝트 1개(서울) · 앱 Capacitor 유지 · 오류는 자체 기록 · 개발 · 시험은 로컬 Supabase. **호스팅은 승인 대기** (추천 Cloudflare Pages 무료) |
+| 기술 스택 | **확정 (2026-12-02):** 화면 React + TypeScript + Vite · 서버 Supabase 새 운영 프로젝트 1개(서울) · 앱 Capacitor 유지 · 오류는 자체 기록 · 개발 · 시험은 로컬 Supabase. 호스팅 **Cloudflare Pages (무료)** |
 | GitHub 저장소 구조 | 저장소 생성됨. 지금은 관리 문서 2개만 있음 (코드 · 자동 배포 설정 없음). 계획 구조는 아래 「문서 구조」 |
 | 개발 · 테스트 · 운영 환경 | 미정 (분리 원칙만 확정: OPS-03) |
 
@@ -146,7 +147,7 @@ GALOG-REBUILD/
 │   │   ├── REQUIREMENTS_MASTER.md         ← 저장소에 있음
 │   │   ├── service-plan.md                ← 요약본 작성 (전문은 Claude 문서)
 │   │   └── feature-list.md                ← 미작성
-│   ├── architecture/ (system-architecture.md ← 초안 v0.1, database-design.md ← 미작성)
+│   ├── architecture/ (system-architecture.md ← v1.0 확정, database-design.md ← 미작성)
 │   ├── legal/ (terms-of-service, privacy-policy, consent-forms, child-privacy-policy,
 │   │           location-policy, ai-privacy-policy, payment-refund-policy, legal-review-checklist)  ← 미작성
 │   ├── business/ (business-plan, ir, government-support, company-introduction,
@@ -231,6 +232,7 @@ GALOG-REBUILD/
 | 2026-12-02 | 기존 서비스 확인 | Android 배포판 = Capacitor(116 · 1.2.0) 확인, 무료 요금제라 자동 백업 없음 확인 | 대표님 답변 · 공식 문서 | 앱 · 백업 | 백업 보관 시 위탁 · 국외 이전 검토 필요 | 유료 요금제 비용 검토 | 해당 없음 |
 | 2026-12-02 | 시스템 설계 | STEP 3 설계 초안 v0.1 작성, 기존 서버 함수 점검 · 호스팅 약관 확인 | M19 | 전체 | 서버 지역(서울) · 외부 서비스 정리 → 국외 이전 · 위탁 범위 변경 예정 | 비용(Pro 요금제) 검토 필요 | 해당 없음 (설계만) |
 | 2026-12-02 | 시스템 설계 | v0.2: 결정 5건 확정, 무료 호스팅 조사 | M20 | 전체 | 호스팅 업체 위탁 · 국외 이전 검토 대상 추가 | 비용: 개발 중 0원 | 해당 없음 (설계만) |
+| 2026-12-02 | 시스템 설계 | v1.0 확정 (AdSense 유지, 호스팅 Cloudflare Pages) | M21 · M22 | 전체 | 호스팅 · 광고 업체 → 위탁 · 국외 이전 검토 대상 | 광고 수익(AdMob · AdSense) 유지 | 해당 없음 (설계만) |
 
 ## H. 다음 작업 목록
 
@@ -238,27 +240,27 @@ GALOG-REBUILD/
 | --- | --- | --- |
 | **가장 먼저** | STEP 3 시스템 · 기술 설계 착수 (기존 재사용 vs 신기술 비교 → 승인 후 확정) | ARC-01~03 |
 | 문제 해결 필요 | 서버 함수 11개 verify_jwt 꺼짐 — 함수 안에서 로그인 확인을 하는지 코드 점검 (기존 서비스라 변경은 하지 않고 보고만) | ANL-10 |
-| **가장 먼저** | STEP 3 남은 결정: 호스팅 (Cloudflare Pages 무료 추천) → 승인 시 설계 v1.0 확정 → STEP 4 | ARC-01 |
+| **가장 먼저** | STEP 4 UI/UX · 디자인 설계 | UX-01~04 |
 | 문제 해결 필요 (기존 서비스 — 보고만) | ① 기존 가록이 GitHub Pages를 쓰는데, GitHub 문서상 상업 서비스 용도 불가 — 광고 시작 전 확인 필요 ② send-mail 함수가 로그인 확인 없이 Origin 확인 · 횟수 제한만 있음 | ANL-10 |
 | 문제 해결 필요 | **기존 운영 DB에 외부 백업이 없음** — 방법 결정 필요: ① Pro 요금제(유료) ② 무료로 정기 내보내기(암호화 · 보관 위치 · 법률 검토 필요). 기존 서비스 변경이라 승인 후에만 | DEVP-05 |
 | 승인 대기 | 충돌 · 불분명 3건 (기존 저장소 이름, 기존 운영 규칙 적용 범위, 진행률 표시) — 6건 해결 | CNF-01, 03, 06 |
 | 문제 해결 필요 | Android 배포 방식 확인, 관련 저장소가 하나뿐인지 확인 | ANL-11, ANL-12 |
 | 향후 예정 (보류) | 닫힌 기능 정리 공지 게시 — 신규 최종 배포 뒤, 리마인드 등록됨 | PLN-05, PLN-12 |
-| 향후 예정 | STEP 4 UI → STEP 5 DB → STEP 8 법률 1차 검토 (설계와 함께) → STEP 6 개발 → STEP 7 테스트 | ARC · UX · DB · LEG · DEV · QA |
+| 향후 예정 |  → STEP 5 DB → STEP 8 법률 1차 검토 (설계와 함께) → STEP 6 개발 → STEP 7 테스트 | ARC · UX · DB · LEG · DEV · QA |
 
 ---
 
 ## 요구사항 진행 현황 (REQUIREMENTS_MASTER 연동)
 
-원장: [docs/planning/REQUIREMENTS_MASTER.md](docs/planning/REQUIREMENTS_MASTER.md) v1.1 · 2026-12-02
+원장: [docs/planning/REQUIREMENTS_MASTER.md](docs/planning/REQUIREMENTS_MASTER.md) v1.3 · 2026-12-02
 
 | 항목 | 수 |
 | --- | --- |
 | 전체 요구사항 | 141 |
 | 상시 원칙 (계속 지키는 규칙) | 67 |
 | 작업형 요구사항 | 74 |
-| 사용자 확인 필요 | 20 |
-| 기획 완료 | 18 |
+| 사용자 확인 필요 | 17 |
+| 기획 완료 | 21 |
 | 기획 예정 | 16 |
 | 보류 | 2 |
 | 개발 예정 | 3 |
