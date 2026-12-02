@@ -28,8 +28,10 @@ const legacy = new pg.Client({ connectionString: process.env.LEGACY_DB_URL, ssl 
 const neu = new pg.Client({ connectionString: process.env.NEW_DB_URL, ssl });
 
 async function main() {
-  await legacy.connect();
-  await neu.connect();
+  try { await legacy.connect(); } catch (e) { die('옛 서버(LEGACY_DB_URL) 연결 실패 — ' + safeErr(e)); }
+  console.log('옛 서버 연결됨');
+  try { await neu.connect(); } catch (e) { die('새 서버(NEW_DB_URL) 연결 실패 — ' + safeErr(e)); }
+  console.log('새 서버 연결됨');
   await legacy.query('set session characteristics as transaction read only'); // 옛 서버: 읽기만
   const ro = (await legacy.query('show default_transaction_read_only')).rows[0].default_transaction_read_only;
   if (ro !== 'on') die('옛 서버 읽기 전용 설정 실패');
