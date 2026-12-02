@@ -335,7 +335,13 @@ async function main() {
       page.on('console', m => { if (m.type() === 'error' && !/status of 400/.test(m.text())) errors.push(m.text().slice(0, 120)) })
       const P = (s) => `[${vp.name}] ${s}`
       await login(page, P, !!vp.full)
-      if (vp.full) await flows(page, P)
+      if (vp.full) {
+        try { await flows(page, P) } catch (e) {
+          // 멈춘 자리 알리기(기록 내용이 아니라 화면 구조만)
+          const info = await page.evaluate(() => ({ url: location.hash, ids: [...document.querySelectorAll('[data-testid]')].filter(e => e.offsetParent !== null).map(e => e.getAttribute('data-testid')).slice(0, 40), sheets: [...document.querySelectorAll('.sheet-head h2')].map(e => e.textContent) })).catch(() => ({}))
+          ok(P('흐름 시험 도중 멈춤'), false, safeErr(e) + ' | ' + JSON.stringify(info))
+        }
+      }
       for (const [n, h] of SCREENS) {
         await page.goto(BASE + '/' + h); await page.waitForLoadState('networkidle'); await page.waitForTimeout(300)
         ok(P(n + ' 가로 넘침 없음'), await noHScroll(page))
