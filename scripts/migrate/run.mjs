@@ -19,7 +19,11 @@ if (!['dry', 'run', 'undo'].includes(MODE)) die('MODE 는 dry · run · undo 중
 if (!['owner', 'testers'].includes(WHO)) die('WHO 는 owner · testers 중 하나');
 if (!/^[a-z0-9-]{3,40}$/.test(BATCH)) die('BATCH 이름은 소문자 · 숫자 · - 로 3~40자');
 if (WHO === 'testers' && MODE === 'run' && CONFIRM !== 'YES-TESTERS') die('시험 계정 전체를 옮기려면 CONFIRM=YES-TESTERS');
-if (!process.env.LEGACY_DB_URL || !process.env.NEW_DB_URL) die('비밀값 LEGACY_DB_URL · NEW_DB_URL 이 없습니다');
+if (!process.env.LEGACY_DB_URL) die('비밀값 LEGACY_DB_URL 이 없습니다');
+if (!process.env.NEW_DB_URL && !process.env.NEW_DB_PASSWORD) die('비밀값 NEW_DB_URL 또는 NEW_DB_PASSWORD 가 없습니다');
+// 새 서버(galog-rebuild, 서울) — 주소 비밀값이 없으면 비밀번호만으로 공용 연결 주소 후보를 차례로 시도
+const NEW_REF = 'legyxvczhuririydekhn';
+const NEW_HOSTS = ['aws-1-ap-northeast-2.pooler.supabase.com', 'aws-0-ap-northeast-2.pooler.supabase.com'];
 
 // 오류 메시지에는 줄 내용(DETAIL)이 섞일 수 있어 코드와 첫 줄만 남긴다
 const safeErr = (e) => `${e.code || ''} ${String(e.message || e).split('\n')[0]}`.slice(0, 200);
@@ -27,13 +31,21 @@ const ssl = { rejectUnauthorized: false }; // 연결은 암호화됨. 서버 인
 // 비밀번호를 따로 넣은 경우(NEW_DB_PASSWORD · LEGACY_DB_PASSWORD): 주소 속 비밀번호를 그것으로 바꿔 씀 — 주소를 손으로 고치다 틀리는 일을 막음
 const withPw = (url, pw) => { if (!pw) return url; const u = new URL(url); u.password = encodeURIComponent(pw.trim()); return u.toString(); };
 const legacy = new pg.Client({ connectionString: withPw(process.env.LEGACY_DB_URL, process.env.LEGACY_DB_PASSWORD), ssl });
-const neu = new pg.Client({ connectionString: withPw(process.env.NEW_DB_URL, process.env.NEW_DB_PASSWORD), ssl });
+let neu = null;
 
 async function main() {
   try { await legacy.connect(); } catch (e) { die('옛 서버(LEGACY_DB_URL) 연결 실패 — ' + safeErr(e)); }
   console.log('옛 서버 연결됨');
-  try { await neu.connect(); } catch (e) { die('새 서버(NEW_DB_URL) 연결 실패 — ' + safeErr(e)); }
-  console.log('새 서버 연결됨');
+  const cands = process.env.NEW_DB_URL
+    ? [withPw(process.env.NEW_DB_URL, process.env.NEW_DB_PASSWORD)]
+    : NEW_HOSTS.map(h => `postgresql://postgres.${NEW_REF}:${encodeURIComponent(process.env.NEW_DB_PASSWORD.trim())}@${h}:5432/postgres`);
+  let lastErr = null;
+  for (const [i, cs] of cands.entries()) {
+    const c = new pg.Client({ connectionString: cs, ssl });
+    try { await c.connect(); neu = c; console.log('새 서버 연결됨' + (cands.length > 1 ? ` (후보 ${i + 1})` : '')); break; }
+    catch (e) { lastErr = e; console.log(`새 서버 후보 ${i + 1} 실패 — ${safeErr(e)}`); try { await c.end(); } catch {} }
+  }
+  if (!neu) die('새 서버 연결 실패 — ' + safeErr(lastErr));
   await legacy.query('set session characteristics as transaction read only'); // 옛 서버: 읽기만
   const ro = (await legacy.query('show default_transaction_read_only')).rows[0].default_transaction_read_only;
   if (ro !== 'on') die('옛 서버 읽기 전용 설정 실패');
@@ -141,4 +153,4 @@ async function ensureUser(uid) {
 }
 
 main().catch(e => { console.error('중단:', safeErr(e)); process.exitCode = 1; })
-  .finally(async () => { try { await legacy.end(); } catch {} try { await neu.end(); } catch {} });
+  .finally(async () => { try { await legacy.end(); } catch {} try { if (neu) await neu.end(); } catch {} });
