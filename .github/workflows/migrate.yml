@@ -26,6 +26,10 @@ on:
         description: '동의한 계정만: 계정 번호 앞 8자리를 쉼표로(비우면 대상 전체)'
         required: false
         default: ''
+      join:
+        description: 'owner = 대표와 반려동물을 함께 돌보던 사람은 대표 가족 공간에 넣기 / 비우면 각자 공간'
+        required: false
+        default: ''
       confirm:
         description: '시험 계정 전체를 옮길 때만 YES-TESTERS'
         required: false
@@ -62,4 +66,5 @@ jobs:
           BATCH: ${{ inputs.batch }}
           CONFIRM: ${{ inputs.confirm }}
           ONLY: ${{ inputs.only }}
+          JOIN: ${{ inputs.join }}
         run: node run.mjs

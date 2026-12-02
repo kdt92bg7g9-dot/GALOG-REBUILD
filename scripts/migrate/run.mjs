@@ -12,6 +12,8 @@ const WHO = process.env.WHO || 'owner';          // owner | testers
 const BATCH = (process.env.BATCH || '').trim();
 const CONFIRM = process.env.CONFIRM || '';
 // 동의한 시험 계정만 옮길 때: 계정 번호 앞 8자리를 쉼표로(예: ab12cd34,ef56ab78). 비우면 대상 전체
+// JOIN=owner: 대표와 반려동물을 함께 돌보던 사람은 대표의 가족 공간에 구성원으로 넣고 옮김(같은 반려동물 · 같은 기록은 합쳐짐)
+const JOIN = process.env.JOIN || ''
 const ONLY = (process.env.ONLY || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 
 const die = (m) => { console.error('중단: ' + m); process.exit(1); };
@@ -61,14 +63,19 @@ async function main() {
     `select user_id from public.user_roles where role = 'super_admin'
      ${WHO === 'testers' ? 'union select user_id from public.ds_early_testers' : ''}`)).rows.map(r => r.user_id)
     .filter(u => !ONLY.length || ONLY.includes(u.slice(0, 8)));
-  console.log(`대상 계정 ${who.length}개 (${WHO}) · 방식 ${MODE} · 묶음 ${BATCH}`);
+  console.log(`대상 계정 ${who.length}개 (${WHO}) · 방식 ${MODE} · 묶음 ${BATCH}${JOIN ? ' · 함께 돌본 사람은 대표 가족 공간으로' : ''}`);
+  const owner = (await legacy.query(`select user_id from public.user_roles where role = 'super_admin' limit 1`)).rows[0]?.user_id;
+  const ownerFam = JOIN === 'owner' && owner ? (await neu.query('select id from public.families where created_by = $1 order by created_at limit 1', [owner])).rows[0]?.id : null;
+  if (JOIN === 'owner' && !ownerFam) die('대표 계정의 가족 공간이 새 서버에 없습니다(대표 계정을 먼저 옮기시길 바랍니다)');
 
   const total = {};
   for (const uid of who) {
     const short = uid.slice(0, 8);
     try {
       const b = await bundle(uid);
+      if (ownerFam && uid !== owner && b.partners.includes(owner)) b.join_family = ownerFam;
       const before = legacyCounts(b);
+      if (b.join_family) before.join = '대표 가족 공간';
       if (MODE === 'dry') { console.log(short, '옛 기록 건수', JSON.stringify(before)); add(total, before); continue; }
       await neu.query('begin');
       await ensureUser(uid);
@@ -113,7 +120,7 @@ async function bundle(uid) {
     const rows = (await legacy.query('select payload->\'pets\' pets from datasmith_pet.user_state where user_id = any($1)', [partners])).rows;
     for (const r of rows) for (const p of (r.pets || [])) { const k = keyOf(p); if (mine.has(k)) shared.add(k); }
   }
-  return { user_id: uid, family_name: fam, pet, pet_shared: [...shared], book, cal, env, proj, proj_items };
+  return { user_id: uid, family_name: fam, pet, pet_shared: [...shared], partners, book, cal, env, proj, proj_items };
 }
 
 // 비교용 옛 건수(새 쪽과 같은 기준: 지운 것 · 닫힌 기능 포함 전 원래 건수)
