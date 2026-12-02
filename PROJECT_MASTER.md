@@ -253,6 +253,8 @@ GALOG-REBUILD/
 
 - 2026-12-02 · 새 Supabase 프로젝트 생성(대표 승인): galog-rebuild · ref legyxvczhuririydekhn · 서울(ap-northeast-2) · 무료. 아직 빈 서버(표 없음).
 
+- 2026-12-02 · 결정: 겹친 반려동물은 한 가족 공간 · 한 마리로 합쳐 옮김 / 경조사는 가계부 「주고받은 돈」. 새 주소 Cloudflare Pages 연결(대표). 시작 화면(React+TS+Vite, 「새 가록을 준비하고 있습니다」) 추가 — 빌드 확인.
+
 ## H. 다음 작업 목록
 
 | 구분 | 작업 | 관련 ID |
