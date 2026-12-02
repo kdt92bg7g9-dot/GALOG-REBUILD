@@ -24,8 +24,10 @@ if (!process.env.LEGACY_DB_URL || !process.env.NEW_DB_URL) die('비밀값 LEGACY
 // 오류 메시지에는 줄 내용(DETAIL)이 섞일 수 있어 코드와 첫 줄만 남긴다
 const safeErr = (e) => `${e.code || ''} ${String(e.message || e).split('\n')[0]}`.slice(0, 200);
 const ssl = { rejectUnauthorized: false }; // 연결은 암호화됨. 서버 인증서 확인은 생략(Supabase 자체 인증 기관) — 개선 대상
-const legacy = new pg.Client({ connectionString: process.env.LEGACY_DB_URL, ssl });
-const neu = new pg.Client({ connectionString: process.env.NEW_DB_URL, ssl });
+// 비밀번호를 따로 넣은 경우(NEW_DB_PASSWORD · LEGACY_DB_PASSWORD): 주소 속 비밀번호를 그것으로 바꿔 씀 — 주소를 손으로 고치다 틀리는 일을 막음
+const withPw = (url, pw) => { if (!pw) return url; const u = new URL(url); u.password = encodeURIComponent(pw.trim()); return u.toString(); };
+const legacy = new pg.Client({ connectionString: withPw(process.env.LEGACY_DB_URL, process.env.LEGACY_DB_PASSWORD), ssl });
+const neu = new pg.Client({ connectionString: withPw(process.env.NEW_DB_URL, process.env.NEW_DB_PASSWORD), ssl });
 
 async function main() {
   try { await legacy.connect(); } catch (e) { die('옛 서버(LEGACY_DB_URL) 연결 실패 — ' + safeErr(e)); }

@@ -55,6 +55,8 @@ jobs:
         env:
           LEGACY_DB_URL: ${{ secrets.LEGACY_DB_URL }}
           NEW_DB_URL: ${{ secrets.NEW_DB_URL }}
+          NEW_DB_PASSWORD: ${{ secrets.NEW_DB_PASSWORD }}
+          LEGACY_DB_PASSWORD: ${{ secrets.LEGACY_DB_PASSWORD }}
           MODE: ${{ inputs.mode }}
           WHO: ${{ inputs.who }}
           BATCH: ${{ inputs.batch }}
