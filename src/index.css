@@ -157,3 +157,11 @@ h2 { font-size: 17px; margin: 0 0 10px; }
   .kpis { grid-template-columns: repeat(3, 1fr); }
   .kpi.wide { grid-column: auto; }
 }
+
+/* Google · Apple 로그인 */
+.social { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; }
+.sso { height: 52px; border-radius: 14px; border: 1.5px solid var(--hair); background: #fff; font-weight: 700; font-size: 16px; color: var(--ink); }
+.sso.apple { background: #111; border-color: #111; color: #fff; }
+.sso:disabled { opacity: .6; cursor: default; }
+.or { display: flex; align-items: center; gap: 10px; color: var(--mid); font-size: 13px; margin: 4px 0; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--hair); }
