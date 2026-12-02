@@ -338,7 +338,7 @@ async function main() {
       if (vp.full) {
         try { await flows(page, P) } catch (e) {
           // 멈춘 자리 알리기(기록 내용이 아니라 화면 구조만)
-          const info = await page.evaluate(() => ({ url: location.hash, ids: [...document.querySelectorAll('[data-testid]')].filter(e => e.offsetParent !== null).map(e => e.getAttribute('data-testid')).slice(0, 40), sheets: [...document.querySelectorAll('.sheet-head h2')].map(e => e.textContent) })).catch(() => ({}))
+          const info = await page.evaluate(() => ({ url: location.hash, ids: [...document.querySelectorAll('[data-testid]')].filter(e => e.offsetParent !== null).map(e => e.getAttribute('data-testid')).slice(0, 40), sheets: [...document.querySelectorAll('.sheet-head h2')].map(e => e.textContent), err: [...document.querySelectorAll('.err')].map(e => e.textContent) })).catch(() => ({}))
           ok(P('흐름 시험 도중 멈춤'), false, safeErr(e) + ' | ' + JSON.stringify(info))
         }
       }

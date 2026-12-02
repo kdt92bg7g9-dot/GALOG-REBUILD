@@ -22,9 +22,9 @@ export async function uploadPhoto(fid: string, file: File, link: { record_id?: s
   if (blob.size > 5 * 1024 * 1024) throw new Error('사진이 너무 큽니다.')
   const path = `${fid}/${crypto.randomUUID()}.jpg`
   const up = await supabase.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false })
-  if (up.error) throw new Error(up.error.message)
+  if (up.error) throw new Error('photo_upload: ' + up.error.message)
   const { data, error } = await supabase.from('photos').insert({ family_id: fid, path, width: w, height: h, visibility, ...link }).select('*').single()
-  if (error) throw new Error(error.message)
+  if (error) throw new Error('photo_row: ' + error.message)
   return data as Photo
 }
 

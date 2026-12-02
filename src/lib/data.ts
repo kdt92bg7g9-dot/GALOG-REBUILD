@@ -132,6 +132,8 @@ export function errText(e: unknown): string {
   if (m.includes('invite_used')) return '이미 사용된 초대 링크입니다.'
   if (m.includes('invite_invalid')) return '만료되었거나 취소된 초대 링크입니다.'
   if (m.includes('not_allowed') || m.includes('row-level security') || m.includes('permission')) return '이 작업을 할 권한이 없습니다.'
+  if (m.startsWith('photo_upload')) return '사진을 올리지 못했습니다. (파일 저장)'
+  if (m.startsWith('photo_row')) return '사진을 올리지 못했습니다. (사진 정보)'
   if (m.includes('duplicate')) return '이미 있는 이름입니다.'
   if (m.includes('fetch') || m.includes('network')) return '연결이 끊겼습니다. 다시 시도하시길 바랍니다.'
   return '저장하지 못했습니다. 다시 시도하시길 바랍니다.'
