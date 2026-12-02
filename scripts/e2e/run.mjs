@@ -38,7 +38,7 @@ async function seed(db) {
     values ('00000000-0000-0000-0000-000000000000', $1, 'authenticated', 'authenticated', $2, extensions.crypt($3, extensions.gen_salt('bf')), now(),
       '{"provider":"email","providers":["email"]}', '{"name":"시험"}', now(), now(), '', '', '', '', '', '')`, [uid, email, pass])
   await db.query(`insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
-    values ($1, $1::uuid, jsonb_build_object('sub', $1::text, 'email', $2::text, 'email_verified', true), 'email', now(), now())`, [uid, email])
+    values ($1::text, $2::uuid, jsonb_build_object('sub', $1::text, 'email', $3::text, 'email_verified', true), 'email', now(), now())`, [uid, uid, email])
   const fid = (await db.query(`insert into public.families (name, created_by) values ($1, $2) returning id`, [FAM, uid])).rows[0].id
   await db.query(`insert into public.family_members (family_id, user_id, role) values ($1, $2, 'admin')`, [fid, uid])
   await db.query(`update public.profiles set last_family_id = $1 where id = $2`, [fid, uid])
@@ -58,6 +58,7 @@ async function seed(db) {
 }
 
 async function cleanup(db) {
+  try { await db.query('rollback') } catch {}
   try {
     await db.query('begin')
     const fams = (await db.query('select id from public.families where created_by = $1', [uid])).rows.map(r => r.id)
