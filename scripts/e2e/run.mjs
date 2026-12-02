@@ -44,9 +44,10 @@ async function seed(db) {
   await db.query(`update public.profiles set last_family_id = $1 where id = $2`, [fid, uid])
   const sid = (await db.query(`insert into public.care_subjects (family_id, kind, name, species, created_by) values ($1, 'pet', $2, 'dog', $3) returning id`, [fid, PET, uid])).rows[0].id
   await db.query(`insert into public.records (family_id, subject_id, kind, at, value_num, value_unit, meta, created_by) values
-      ($1, $2, 'walk', now() - interval '10 minutes', 30, 'min', '{"distanceKm":1.2}', $3),
+      ($1, $2, 'walk', now() - interval '1 minute', 30, 'min', '{"distanceKm":1.2}', $3),
       ($1, $2, 'meal', now() - interval '1 day', 50, 'g', '{"name":"시험 사료"}', $3)`, [fid, sid, uid])
   await db.query(`insert into public.records (family_id, kind, at, value_text, visibility, created_by) values ($1, 'memo', now() - interval '2 days', '시험 메모', 'private', $2)`, [fid, uid])
+  await db.query(`insert into public.money_entries (family_id, kind, amount, at, visibility, created_by) values ($1, 'income', 1000, now() - interval '400 days', 'family', $2)`, [fid, uid])
   const cat = (await db.query(`insert into public.money_categories (family_id, kind, name, created_by) values ($1, 'expense', '식비', $2) returning id`, [fid, uid])).rows[0].id
   await db.query(`insert into public.money_entries (family_id, kind, amount, category_id, at, visibility, created_by) values ($1, 'expense', 12000, $2, now(), 'private', $3)`, [fid, cat, uid])
   await db.query(`insert into public.money_entries (family_id, kind, amount, counterpart, occasion, at, visibility, created_by) values ($1, 'gift_out', 100000, '홍○○', 'wedding', now() - interval '40 days', 'private', $2)`, [fid, uid])
@@ -77,13 +78,144 @@ async function noHScroll(page) {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 }
 
+const SCREENS = [['홈', '#/home'], ['일상 · 기록', '#/daily/log'], ['일상 · 일정', '#/daily/plan'], ['일상 · 가계부', '#/daily/money'], ['가족', '#/family'], ['추억', '#/memory/past'], ['성장', '#/memory/grow'], ['MY', '#/my']]
+
+async function login(page, P, wrong) {
+  await page.goto(BASE, { waitUntil: 'networkidle' })
+  ok(P('로그인 화면이 열림'), await page.getByTestId('login').isVisible())
+  ok(P('로그인 화면 가로 넘침 없음'), await noHScroll(page))
+  if (wrong) {
+    await page.getByTestId('login').click()
+    ok(P('빈칸 로그인 → 안내 글'), (await page.getByTestId('login-error').textContent())?.includes('모두 입력'))
+    await page.getByTestId('email').fill(email)
+    await page.getByTestId('password').fill('wrong-password-123')
+    await page.getByTestId('login').click()
+    await page.getByTestId('login-error').waitFor({ timeout: 15000 })
+    ok(P('틀린 비밀번호 → 「맞지 않습니다」'), (await page.getByTestId('login-error').textContent())?.includes('맞지 않습니다'))
+  }
+  await page.getByTestId('email').fill(email)
+  await page.getByTestId('password').fill(pass)
+  await page.getByTestId('login').click()
+  await page.getByTestId('family-name').waitFor({ timeout: 20000 })
+  ok(P('로그인 성공 · 내 가족 공간만 보임'), (await page.getByTestId('family-name').textContent())?.includes(FAM))
+}
+
+async function toast(page, text) {
+  await page.getByTestId('toast').waitFor({ timeout: 15000 })
+  return (await page.getByTestId('toast').textContent())?.includes(text)
+}
+
+async function flows(page, P) {
+  // 홈: 초록 카드 할 일 2개(남은 1 · 끝낸 1) → 체크하면 「모두 마쳤습니다」
+  await page.getByTestId('hero').waitFor({ timeout: 15000 })
+  ok(P('홈: 반려동물 고리'), (await page.getByTestId('subject').first().textContent())?.includes(PET))
+  ok(P('홈: 오늘 할 일 2개'), (await page.getByTestId('todo').count()) === 2)
+  await page.getByTestId('todo').filter({ hasText: '시험 할 일' }).click()
+  await page.waitForFunction(() => document.querySelector('[data-testid=hero]')?.textContent?.includes('모두 마쳤습니다'), null, { timeout: 15000 }).catch(() => {})
+  ok(P('홈: 할 일 체크 → 모두 마침'), (await page.getByTestId('hero').textContent())?.includes('모두 마쳤습니다'))
+  await page.reload({ waitUntil: 'networkidle' }); await page.getByTestId('hero').waitFor()
+  ok(P('홈: 체크가 서버에 저장됨(새로 고침 뒤에도)'), (await page.getByTestId('hero').textContent())?.includes('모두 마쳤습니다'))
+
+  // ＋ → 돌봄 기록 → 산책 25분 저장
+  await page.getByTestId('plus').click()
+  await page.getByTestId('add-care').click()
+  await page.getByTestId('care-form').getByRole('radio', { name: PET }).click()
+  await page.getByTestId('care-kind').getByRole('radio', { name: '산책' }).click()
+  await page.getByTestId('care-num').fill('25')
+  await page.getByTestId('care-memo').fill('시험 산책 메모')
+  await page.getByTestId('save').click()
+  ok(P('돌봄 기록 저장 → 「저장했습니다」'), await toast(page, '저장했습니다'))
+  await page.goto(BASE + '/#/daily/log'); await page.getByTestId('record-row').first().waitFor({ timeout: 15000 })
+  const rows = page.getByTestId('record-row')
+  ok(P('일상: 오늘 기록 2건(원래 1 + 새로 1)'), (await rows.count()) === 2)
+  const mine = rows.filter({ hasText: '25분' })
+  ok(P('일상: 새 산책 25분 보임'), (await mine.count()) === 1)
+
+  // 상세 → 수정 → 휴지통
+  await mine.click()
+  await page.getByTestId('record-sheet').waitFor()
+  await page.getByTestId('edit').click()
+  await page.getByTestId('edit-num').fill('35')
+  await page.getByTestId('edit-save').click()
+  ok(P('기록 수정 → 「고쳤습니다」'), await toast(page, '고쳤습니다'))
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-testid=record-row]')].some(e => e.textContent.includes('35분')), null, { timeout: 15000 }).catch(() => {})
+  ok(P('수정한 값 35분 보임'), (await page.getByTestId('record-row').filter({ hasText: '35분' }).count()) === 1)
+  await page.getByTestId('record-row').filter({ hasText: '35분' }).click()
+  await page.getByTestId('trash').click()
+  await page.getByTestId('trash-confirm').click()
+  ok(P('삭제 → 휴지통 안내'), await toast(page, '휴지통'))
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=record-row]').length === 1, null, { timeout: 15000 }).catch(() => {})
+  ok(P('휴지통 보낸 기록은 목록에서 빠짐'), (await page.getByTestId('record-row').count()) === 1)
+
+  // ＋ → 가계부 → 5,000원 지출
+  await page.getByTestId('plus').click()
+  await page.getByTestId('add-money').click()
+  for (const k of ['5', '0', '0', '0']) await page.getByTestId('key-' + k).click()
+  ok(P('가계부: 숫자판 5,000원'), (await page.getByTestId('amount').textContent()) === '5,000원')
+  await page.getByTestId('save').click()
+  ok(P('가계부 저장'), await toast(page, '저장했습니다'))
+  await page.goto(BASE + '/#/daily/money'); await page.getByTestId('sum-out').waitFor({ timeout: 15000 })
+  await page.waitForFunction(() => document.querySelector('[data-testid=sum-out]')?.textContent === '17,000원', null, { timeout: 15000 }).catch(() => {})
+  ok(P('가계부: 이달 지출 17,000원(12,000 + 5,000)'), (await page.getByTestId('sum-out').textContent()) === '17,000원')
+  await page.getByTestId('gift-tab').click()
+  await page.getByTestId('money-row').first().waitFor({ timeout: 15000 })
+  ok(P('주고받은 돈: 결혼 100,000원'), (await page.getByTestId('money-list').textContent())?.includes('100,000원'))
+
+  // ＋ → 일정(+ 붙는 할 일)
+  await page.getByTestId('plus').click()
+  await page.getByTestId('add-plan').click()
+  await page.getByTestId('plan-title').fill('시험 새 일정')
+  await page.getByTestId('plan-time').fill('23:30')
+  await page.getByPlaceholder('예: 진료 수첩 챙기기').fill('시험 준비물')
+  await page.getByRole('button', { name: '붙이기' }).click()
+  await page.getByTestId('save').click()
+  ok(P('일정 저장'), await toast(page, '저장했습니다'))
+  await page.goto(BASE + '/#/daily/plan'); await page.getByTestId('event-row').first().waitFor({ timeout: 15000 })
+  ok(P('일정: 새 일정 보임'), (await page.getByTestId('event-row').filter({ hasText: '시험 새 일정' }).count()) === 1)
+  ok(P('할 일: 일정에 붙은 할 일 보임'), (await page.getByTestId('task-row').filter({ hasText: '시험 준비물' }).count()) === 1)
+
+  // ＋ → 할 일 → 홈 초록 카드에 나옴
+  await page.getByTestId('plus').click()
+  await page.getByTestId('add-todo').click()
+  await page.getByTestId('todo-title').fill('시험 새 할 일')
+  await page.getByTestId('save').click()
+  ok(P('할 일 저장'), await toast(page, '저장했습니다'))
+  await page.goto(BASE + '/#/home'); await page.getByTestId('hero').waitFor()
+  await page.waitForFunction(() => document.querySelector('[data-testid=hero]')?.textContent?.includes('시험 새 할 일'), null, { timeout: 15000 }).catch(() => {})
+  ok(P('홈: 새 할 일 보임'), (await page.getByTestId('hero').textContent())?.includes('시험 새 할 일'))
+
+  // 돌봄 대상 추가 → 상세 화면 → 뒤로
+  await page.getByTestId('subject-add').click()
+  await page.getByTestId('subject-name').fill('시험고양이')
+  await page.getByTestId('subject-save').click()
+  await page.getByTestId('subject-title').waitFor({ timeout: 15000 })
+  ok(P('돌봄 대상 추가 → 바로 상세 화면'), (await page.getByTestId('subject-title').textContent()) === '시험고양이')
+  ok(P('상세: 가로 넘침 없음'), await noHScroll(page))
+  await page.getByTestId('back').click()
+  await page.getByTestId('members').waitFor({ timeout: 15000 })
+  ok(P('상세 「‹ 가족」 → 가족 화면'), page.url().includes('#/family'))
+
+  // 가족: 초대 링크 만들기
+  await page.getByTestId('invite').click()
+  await page.getByTestId('invite-make').click()
+  await page.getByTestId('invite-link').waitFor({ timeout: 15000 })
+  ok(P('초대 링크 생성'), /\?invite=[0-9a-f]{48}/.test((await page.getByTestId('invite-link').textContent()) ?? ''))
+  await page.getByTestId('sheet-close').click()
+
+  // MY: 이름 바꾸기
+  await page.goto(BASE + '/#/my'); await page.getByTestId('name-edit').click()
+  await page.getByTestId('name-input').fill('시험이름')
+  await page.getByTestId('name-save').click()
+  ok(P('MY: 이름 저장'), await toast(page, '이름을 바꿨습니다'))
+}
+
 async function main() {
   const db = await connect()
   let browser
   try {
     await seed(db)
     browser = await chromium.launch()
-    for (const vp of [{ width: 320, height: 640, name: '320px(작은 휴대폰)' }, { width: 402, height: 874, name: '402px(휴대폰)' }, { width: 1280, height: 800, name: '1280px(PC)' }]) {
+    for (const vp of [{ width: 402, height: 874, name: '402px(휴대폰)', full: true }, { width: 320, height: 640, name: '320px(작은 휴대폰)' }, { width: 1280, height: 800, name: '1280px(PC)' }]) {
       const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' })
       const page = await ctx.newPage()
       const errors = []
@@ -91,63 +223,13 @@ async function main() {
       // 틀린 비밀번호 시험에서 서버가 돌려주는 400 은 예상한 것이라 빼고 센다
       page.on('console', m => { if (m.type() === 'error' && !/status of 400/.test(m.text())) errors.push(m.text().slice(0, 120)) })
       const P = (s) => `[${vp.name}] ${s}`
-
-      await page.goto(BASE, { waitUntil: 'networkidle' })
-      ok(P('로그인 화면이 열림'), await page.getByTestId('login').isVisible())
-      ok(P('로그인 화면 가로 넘침 없음'), await noHScroll(page))
-
-      if (vp.width === 320) {
-        await page.getByTestId('login').click()
-        ok(P('빈칸 로그인 → 안내 글'), (await page.getByTestId('login-error').textContent())?.includes('모두 입력'))
-        await page.getByTestId('email').fill(email)
-        await page.getByTestId('password').fill('wrong-password-123')
-        await page.getByTestId('login').click()
-        await page.getByTestId('login-error').waitFor({ timeout: 15000 })
-        ok(P('틀린 비밀번호 → 「맞지 않습니다」'), (await page.getByTestId('login-error').textContent())?.includes('맞지 않습니다'))
+      await login(page, P, !!vp.full)
+      if (vp.full) await flows(page, P)
+      for (const [n, h] of SCREENS) {
+        await page.goto(BASE + '/' + h); await page.waitForLoadState('networkidle'); await page.waitForTimeout(300)
+        ok(P(n + ' 가로 넘침 없음'), await noHScroll(page))
       }
-
-      await page.getByTestId('email').fill(email)
-      await page.getByTestId('password').fill(pass)
-      await page.getByTestId('login').click()
-      await page.getByTestId('family-name').waitFor({ timeout: 20000 })
-      ok(P('로그인 성공 · 가족 이름 보임'), (await page.getByTestId('family-name').textContent()) === FAM)
-      await page.getByTestId('subjects').waitFor({ timeout: 15000 })
-      ok(P('홈: 반려동물 보임'), (await page.getByTestId('subjects').textContent())?.includes(PET))
-      await page.waitForFunction(() => document.querySelector('[data-testid="kpi-today"]')?.textContent !== '–', null, { timeout: 15000 })
-      ok(P('홈: 오늘 기록 1건'), (await page.getByTestId('kpi-today').textContent()) === '1')
-      ok(P('홈: 최근 기록 3건'), (await page.getByTestId('record-row').count()) === 3)
-      ok(P('홈 가로 넘침 없음'), await noHScroll(page))
-
-      await page.getByTestId('tab-records').click()
-      await page.getByTestId('record-row').first().waitFor()
-      ok(P('기록: 3건'), (await page.getByTestId('record-row').count()) === 3)
-      ok(P('기록: 「나만」 표시'), (await page.locator('.chip', { hasText: '나만' }).count()) >= 1)
-      await page.getByTestId('kind-filter').selectOption('walk')
-      await page.waitForFunction(() => document.querySelectorAll('[data-testid="record-row"]').length === 1, null, { timeout: 15000 }).catch(() => {})
-      ok(P('기록: 산책만 고르면 1건'), (await page.getByTestId('record-row').count()) === 1)
-      ok(P('기록: 산책 요약 「30분 · 1.2km」'), (await page.getByTestId('record-row').first().textContent())?.includes('30분 · 1.2km'))
-      ok(P('기록 가로 넘침 없음'), await noHScroll(page))
-
-      await page.getByTestId('tab-money').click()
-      await page.getByTestId('money-list').waitFor({ timeout: 15000 })
-      ok(P('가계부: 이번 달 지출 12,000원'), (await page.getByTestId('money-list').textContent())?.includes('12,000원'))
-      await page.getByTestId('gift-tab').click()
-      await page.waitForFunction(() => document.querySelector('[data-testid="money-list"]')?.textContent?.includes('100,000원'), null, { timeout: 15000 }).catch(() => {})
-      ok(P('주고받은 돈: 보낸 100,000원 · 결혼'), (await page.getByTestId('money-list').textContent())?.includes('결혼'))
-      ok(P('가계부 가로 넘침 없음'), await noHScroll(page))
-
-      await page.getByTestId('tab-plan').click()
-      await page.getByTestId('event-row').first().waitFor({ timeout: 15000 })
-      ok(P('일정: 내일 「시험 병원」'), (await page.getByTestId('event-row').first().textContent())?.includes('시험 병원'))
-      await page.getByTestId('tasks-tab').click()
-      await page.getByTestId('task-row').first().waitFor()
-      ok(P('할 일: 남은 1 · 끝낸 1(접힘)'), (await page.locator('.list > [data-testid="task-row"]').count()) >= 1 && (await page.locator('details.done summary').textContent())?.includes('1개'))
-      ok(P('일정 가로 넘침 없음'), await noHScroll(page))
-
-      await page.reload({ waitUntil: 'networkidle' })
-      ok(P('새로 고침해도 로그인 유지'), await page.getByTestId('family-name').isVisible({ timeout: 15000 }).catch(() => false))
-
-      await page.getByTestId('logout').click()
+      await page.goto(BASE + '/#/my'); await page.getByTestId('logout').click()
       await page.getByTestId('login').waitFor({ timeout: 15000 })
       ok(P('로그아웃 → 로그인 화면'), await page.getByTestId('login').isVisible())
       ok(P('화면 오류 0건'), errors.length === 0, errors.join(' | '))
